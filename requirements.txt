@@ -17,3 +17,4 @@ selenium
 pinecone
 chromadb
 scikit-learn
+sentence-transformers

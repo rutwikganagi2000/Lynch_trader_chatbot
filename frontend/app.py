@@ -1,221 +1,311 @@
-import json, time
 import streamlit as st
-import requests, os, base64
-from io import StringIO
-from dotenv import load_dotenv
-load_dotenv()
+import requests
+import pandas as pd
+import plotly.graph_objects as go
+import plotly.express as px
 
-API_URL=os.getenv("API_URL")
 
-pdfparser = {
-        "Mistral": "mistral",
-        "Docling": "docling"
-    }
+API_URL = "http://localhost:8000"  # Replace with your backend API URL
 
-chunking = {
-        "Markdown": "markdown",
-        "Semantic": "semantic",
-        "Sliding Window": "sliding_window"
-    }
+# Page configuration
+st.set_page_config(
+    page_title="Trading Assistant",
+    page_icon="📈",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-vectorstores = {
-        "Pinecone": "pinecone",
-        "ChromaDB": "chromadb",
-        "Manual": "manual"
-    }
+# Initialize session states
+if 'chat_history' not in st.session_state:
+    st.session_state.chat_history = []
 
-if 'messages' not in st.session_state:
-    st.session_state.messages = []
-if "file_upload" not in st.session_state:
-    st.session_state.file_upload = None
+if 'stock_list' not in st.session_state:
+    st.session_state.stock_list = ['AAPL', 'MSFT', 'GOOGL']  # Default stocks
 
-def trigger_airflow_dag():
-    st.write("Now triggering airflow dag...")
+# Sidebar Navigation
+st.sidebar.title("🧭 Navigation")
+page = st.sidebar.radio("Go to", ["Talk with Lynch", "Stock Analysis"])
+
+st.sidebar.markdown("---")
+st.sidebar.info("💡 **Tip**: Use the chatbot for trading insights and stock analysis for visualizations.")
+
+
+# ==================== PAGE 1: Talk with Lynch ====================
+if page == "Talk with Lynch":
+    st.title("💬 Talk with Lynch")
+    st.markdown("Ask me anything about trading, technical analysis, or investment strategies!")
     
-def main():
-    
-    st.title("NVDIA Financial Reports Analysis")
-    # Set up navigation
-    st.sidebar.header("Main Menu") 
-    task = st.sidebar.selectbox("Select Task", ["Trigger Airflow", "Query Financial Reports", "Query Document"])
-    if task == "Trigger Airflow":
-        airflow = st.sidebar.button("Trigger Airflow DAG", use_container_width=True, icon = "🚀")
-        if airflow:
-            trigger_airflow_dag()
-    elif task == "Query Document":
-        # document_parser_page()
-        # Set the title of the app
-        st.header("📃 Select PDF for Parsing")
-                    
-        if "file_upload" not in st.session_state:
-            st.session_state.file_upload = None
-
-        st.session_state.file_upload = st.sidebar.file_uploader("Choose a PDF File", type="pdf", accept_multiple_files=False)    
-        select_parser = st.sidebar.selectbox('Parser:', list(pdfparser.keys()))
-        parser = pdfparser[select_parser]        
-        select_chunk_strategy = st.sidebar.selectbox('Select Chunking Strategy:', list(chunking.keys()))
-        chunk_strategy = chunking[select_chunk_strategy]
-        select_vector_store = st.sidebar.selectbox('Select Vector Store:', list(vectorstores.keys()))
-        vector_store = vectorstores[select_vector_store]
-        st.sidebar.text("Enter query here:")
-        query = st.sidebar.chat_input(placeholder = "Write your query here...")
-        if query:
-        # Define what happens on each page
-            if st.session_state.file_upload:
-                st.success(f"File '{st.session_state.file_upload.name}' uploaded successfully!")
-                file_name, markdown_content = convert_PDF_to_markdown(st.session_state.file_upload, parser)
-                if not markdown_content == "":
-                        st.session_state.messages.append({"role": "user", "content": query})
-                        with st.chat_message("user"):
-                            st.markdown(query)
-                        with st.chat_message("assistant"):
-                            with st.spinner("Thinking..."):
-                                try:
-                                    response = requests.post(
-                                        f"{API_URL}/query_document",
-                                        json={
-                                            "parser": parser,
-                                            "chunk_strategy": chunk_strategy,
-                                            "vector_store": vector_store,
-                                            "file_name": file_name,
-                                            "markdown_content": markdown_content,
-                                            "query": query,
-                                        }
-                                    )
-                                    if response.status_code == 200:
-                                        answer = response.json()["answer"]
-                                        st.session_state.messages.append({"role": "assistant", "content": answer})
-                                        st.markdown(answer)
-                                    else:
-                                        error_message = f"Error: {response.text}"
-                                        st.error(error_message)
-                                        st.session_state.messages.append({"role": "assistant", "content": error_message})
-                                except Exception as e:
-                                    error_message = f"Error: {str(e)}"
-                                    st.session_state.messages.append({"role": "assistant", "content": error_message})
+    # Display chat history
+    chat_container = st.container()
+    with chat_container:
+        for message in st.session_state.chat_history:
+            if message['role'] == 'user':
+                st.chat_message("user").write(message['content'])
             else:
-                st.info("Please upload a PDF file.")
-    elif task == "Query Financial Reports":
-        year = str(st.sidebar.selectbox('Year', range(2025,2020,-1)))
-        quarter = st.sidebar.multiselect('Quarter:', ["Q1", "Q2", "Q3", "Q4"], default=['Q1'])
-        select_parser = st.sidebar.selectbox('Parser:', list(pdfparser.keys()))
-        parser = pdfparser[select_parser]
-        select_chunk_strategy = st.sidebar.selectbox('Select Chunking Strategy:', list(chunking.keys()))
-        chunk_strategy = chunking[select_chunk_strategy]
-        select_vector_store = st.sidebar.selectbox('Select Vector Store:', list(vectorstores.keys()))
-        vector_store = vectorstores[select_vector_store]
-        st.sidebar.text("Enter query here:")
-        query = st.sidebar.chat_input(placeholder = "Write your query here...")
-        if query:
-            if len(quarter) > 0:
-                st.session_state.messages.clear()
-                st.session_state.messages.append({"role": "user", "content": query})
-                with st.chat_message("user"):
-                    st.markdown(query)
-                with st.chat_message("assistant"):
-                    with st.spinner("Thinking..."):
-                        try:
-                            # time.sleep(2)
-                            response = requests.post(
-                                f"{API_URL}/query_nvdia_documents",
-                                json={
-                                    "year": year,
-                                    "quarter": quarter,
-                                    "parser": parser,
-                                    "chunk_strategy": chunk_strategy,
-                                    "vector_store": vector_store,
-                                    "query": query,
-                                }
-                            )
-                            if response.status_code == 200:
-                                answer = response.json()["answer"]
-                                st.markdown(answer)
-                                st.session_state.messages.append({"role": "assistant", "content": answer})
-                            else:
-                                error_message = f"Error: {response.text}"
-                                st.error(error_message)
-                                st.session_state.messages.append({"role": "assistant", "content": error_message})
-                        except Exception as e:
-                            error_message = f"Error: {str(e)}"
-                            # st.error(error_message)
-                            st.session_state.messages.append({"role": "assistant", "content": error_message})
-                # st.write(st.session_state.messages)
-            else:
-                st.info("Please select all the required details")
-            
-def convert_PDF_to_markdown(file_upload, parser):    
-    progress_bar = st.progress(0)
-    progress_text = st.empty()
+                st.chat_message("assistant").write(message['content'])
     
-    progress_text.text("Uploading file...")
-    progress_bar.progress(20)
-
-    if file_upload is not None:
-        bytes_data = file_upload.read()
-        base64_pdf = base64.b64encode(bytes_data).decode('utf-8')
-        
-        progress_text.text("Sending file for processing...")
-        progress_bar.progress(50)
-
-        response = requests.post(f"{API_URL}/upload_pdf", json={"file": base64_pdf, "file_name": file_upload.name, "parser": parser})
-        
-        progress_text.text("Processing document...")
-        progress_bar.progress(75)
-        
-        try:
-            if response.status_code == 200:
-                data = response.json()
-                progress_text.text("Finalizing output...")
-                # st.subheader(data["message"])
-                st.success("Document Processed Successfully!")
-                progress_bar.progress(100)
-                progress_text.empty()
-                progress_bar.empty()    
-                return data["file_name"], data["scraped_content"]
-            else:
-                st.error("Server not responding.")
-        except:
-            st.error("An error occurred while processing the PDF.")
+    # Chat input
+    user_query = st.chat_input("Type your question here...")
     
-
-def generate_query_response(markdown_content, query, parser, chunk_strategy, vector_store):
-    # st.session_state.messages.clear()
-    st.session_state.messages.append({"role": "user", "content": query})
-    with st.chat_message("user"):
-        st.markdown(query)
-    with st.chat_message("assistant"):
+    if user_query:
+        # Add user message to chat history
+        st.session_state.chat_history.append({
+            'role': 'user',
+            'content': user_query
+        })
+        
+        # Display user message
+        st.chat_message("user").write(user_query)
+        
+        # Call backend API
         with st.spinner("Thinking..."):
             try:
-                # time.sleep(2)
                 response = requests.post(
-                    f"{API_URL}/query_document",
-                    json={
-                        "parser": parser,
-                        "chunk_strategy": chunk_strategy,
-                        "vector_store": vector_store,
-                        "markdown_content": markdown_content,
-                        "query": query,
-                    }
+                    f"{API_URL}/chatbot_response",
+                    json={"query": user_query},
+                    timeout=30
                 )
+                
                 if response.status_code == 200:
-                    answer = response.json()["answer"]
-                    st.session_state.messages.append({"role": "assistant", "content": answer})
-                    # st.markdown(answer)
-                    return answer
+                    bot_response = response.json().get('answer', 'No response received.')
                 else:
-                    error_message = f"Error: {response.text}"
-                    st.error(error_message)
-                    st.session_state.messages.append({"role": "assistant", "content": error_message})
-            except Exception as e:
-                error_message = f"Error: {str(e)}"
-                # st.error(error_message)
-                st.session_state.messages.append({"role": "assistant", "content": error_message})
+                    bot_response = f"Error: {response.status_code} - {response.text}"
+                    
+            except requests.exceptions.RequestException as e:
+                bot_response = f"Connection error: {str(e)}"
+        
+        # Add bot response to chat history
+        st.session_state.chat_history.append({
+            'role': 'assistant',
+            'content': bot_response
+        })
+        
+        # Display bot response
+        st.chat_message("assistant").write(bot_response)
     
-if __name__ == "__main__":
-# Set page configuration
-    st.set_page_config(
-        page_title="NVDIA Financial Report Analysis",
-        layout="wide",
-        initial_sidebar_state="expanded"
-    )    
-    main()
+    # Clear chat button
+    if st.button("🗑️ Clear Chat History"):
+        st.session_state.chat_history = []
+        st.rerun()
+
+
+# ==================== PAGE 2: Stock Analysis ====================
+elif page == "Stock Analysis":
+    st.title("📊 Stock Analysis Dashboard")
+    
+    # Stock Management Section
+    st.sidebar.markdown("---")
+    st.sidebar.subheader("📋 Manage Stocks")
+    
+    # Add stock
+    with st.sidebar.form("add_stock_form"):
+        new_ticker = st.text_input("Add Stock Ticker", placeholder="e.g., TSLA").upper()
+        add_button = st.form_submit_button("➕ Add Stock")
+        
+        if add_button and new_ticker:
+            if new_ticker not in st.session_state.stock_list:
+                st.session_state.stock_list.append(new_ticker)
+                st.success(f"Added {new_ticker}!")
+                st.rerun()
+            else:
+                st.warning(f"{new_ticker} already in the list!")
+    
+    # Delete stock
+    st.sidebar.markdown("**Current Stocks:**")
+    stocks_to_delete = []
+    for ticker in st.session_state.stock_list:
+        col1, col2 = st.sidebar.columns([3, 1])
+        col1.write(f"• {ticker}")
+        if col2.button("❌", key=f"delete_{ticker}"):
+            stocks_to_delete.append(ticker)
+    
+    # Remove deleted stocks
+    for ticker in stocks_to_delete:
+        st.session_state.stock_list.remove(ticker)
+        st.rerun()
+    
+    # Main content
+    if not st.session_state.stock_list:
+        st.warning("No stocks selected. Add some stocks from the sidebar!")
+    else:
+        # Stock selector
+        selected_stock = st.selectbox(
+            "Select Stock for Detailed Analysis",
+            st.session_state.stock_list
+        )
+        
+        st.markdown("---")
+        
+        # Layout with tabs
+        tab1, tab2, tab3 = st.tabs(["📈 Price Chart", "📊 Performance Metrics", "🔍 Comparison"])
+        
+        with tab1:
+            st.subheader(f"{selected_stock} - Price Chart")
+            
+            # Placeholder for price chart
+            # In production, fetch real data from your backend
+            dates = pd.date_range(start='2024-01-01', end='2024-11-22', freq='D')
+            import numpy as np
+            prices = np.cumsum(np.random.randn(len(dates))) + 100
+            
+            df_price = pd.DataFrame({
+                'Date': dates,
+                'Price': prices
+            })
+            
+            fig_price = go.Figure()
+            fig_price.add_trace(go.Scatter(
+                x=df_price['Date'],
+                y=df_price['Price'],
+                mode='lines',
+                name='Price',
+                line=dict(color='#1f77b4', width=2)
+            ))
+            
+            fig_price.update_layout(
+                title=f"{selected_stock} Price Trend",
+                xaxis_title="Date",
+                yaxis_title="Price ($)",
+                hovermode='x unified',
+                height=400
+            )
+            
+            st.plotly_chart(fig_price, use_container_width=True)
+            
+            # Volume chart
+            volume = np.random.randint(1000000, 5000000, len(dates))
+            df_volume = pd.DataFrame({
+                'Date': dates,
+                'Volume': volume
+            })
+            
+            fig_volume = go.Figure()
+            fig_volume.add_trace(go.Bar(
+                x=df_volume['Date'],
+                y=df_volume['Volume'],
+                name='Volume',
+                marker_color='lightblue'
+            ))
+            
+            fig_volume.update_layout(
+                title="Trading Volume",
+                xaxis_title="Date",
+                yaxis_title="Volume",
+                height=300
+            )
+            
+            st.plotly_chart(fig_volume, use_container_width=True)
+        
+        with tab2:
+            st.subheader(f"{selected_stock} - Performance Metrics")
+            
+            # Metrics cards
+            col1, col2, col3, col4 = st.columns(4)
+            
+            with col1:
+                st.metric(
+                    label="Current Price",
+                    value="$152.34",
+                    delta="2.5%"
+                )
+            
+            with col2:
+                st.metric(
+                    label="Market Cap",
+                    value="$2.4T",
+                    delta="1.2%"
+                )
+            
+            with col3:
+                st.metric(
+                    label="P/E Ratio",
+                    value="28.5",
+                    delta="-0.3"
+                )
+            
+            with col4:
+                st.metric(
+                    label="52W High",
+                    value="$198.23",
+                    delta=None
+                )
+            
+            st.markdown("---")
+            
+            # Technical indicators
+            col1, col2 = st.columns(2)
+            
+            with col1:
+                st.markdown("**📉 Technical Indicators**")
+                indicators_df = pd.DataFrame({
+                    'Indicator': ['RSI (14)', 'MACD', 'SMA (50)', 'SMA (200)'],
+                    'Value': ['62.5', '1.23', '$148.50', '$145.20'],
+                    'Signal': ['Neutral', 'Bullish', 'Above', 'Above']
+                })
+                st.dataframe(indicators_df, hide_index=True, use_container_width=True)
+            
+            with col2:
+                st.markdown("**💰 Fundamental Ratios**")
+                fundamentals_df = pd.DataFrame({
+                    'Metric': ['ROE', 'Debt/Equity', 'Quick Ratio', 'Profit Margin'],
+                    'Value': ['28.5%', '1.2', '0.95', '21.3%']
+                })
+                st.dataframe(fundamentals_df, hide_index=True, use_container_width=True)
+        
+        with tab3:
+            st.subheader("Stock Comparison")
+            
+            # Multi-select for comparison
+            comparison_stocks = st.multiselect(
+                "Select stocks to compare",
+                st.session_state.stock_list,
+                default=st.session_state.stock_list[:3]
+            )
+            
+            if comparison_stocks:
+                # Comparison chart
+                dates = pd.date_range(start='2024-01-01', end='2024-11-22', freq='D')
+                
+                fig_comparison = go.Figure()
+                
+                for ticker in comparison_stocks:
+                    # Placeholder normalized prices
+                    normalized_price = np.cumsum(np.random.randn(len(dates)) * 0.5) + 100
+                    
+                    fig_comparison.add_trace(go.Scatter(
+                        x=dates,
+                        y=normalized_price,
+                        mode='lines',
+                        name=ticker,
+                        line=dict(width=2)
+                    ))
+                
+                fig_comparison.update_layout(
+                    title="Normalized Price Comparison (Base = 100)",
+                    xaxis_title="Date",
+                    yaxis_title="Normalized Price",
+                    hovermode='x unified',
+                    height=500
+                )
+                
+                st.plotly_chart(fig_comparison, use_container_width=True)
+                
+                # Performance comparison table
+                st.markdown("**Performance Summary**")
+                comparison_data = {
+                    'Ticker': comparison_stocks,
+                    'YTD Return': [f"{np.random.uniform(-10, 30):.2f}%" for _ in comparison_stocks],
+                    '1M Return': [f"{np.random.uniform(-5, 10):.2f}%" for _ in comparison_stocks],
+                    'Volatility': [f"{np.random.uniform(15, 40):.2f}%" for _ in comparison_stocks],
+                    'Beta': [f"{np.random.uniform(0.8, 1.5):.2f}" for _ in comparison_stocks]
+                }
+                comparison_df = pd.DataFrame(comparison_data)
+                st.dataframe(comparison_df, hide_index=True, use_container_width=True)
+            else:
+                st.info("Select at least one stock to compare")
+
+
+# Footer
+st.sidebar.markdown("---")
+st.sidebar.markdown("📈 **Trading Assistant** v1.0")
+st.sidebar.markdown("Built with Streamlit")

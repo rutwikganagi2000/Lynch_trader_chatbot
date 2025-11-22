@@ -4,7 +4,6 @@ import pandas as pd
 import numpy as np
 
 
-
 def get_model():
     return SentenceTransformer('sentence-transformers/paraphrase-MiniLM-L6-v2')
 
