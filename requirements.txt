@@ -5,16 +5,8 @@ requests
 asyncio
 tiktoken
 python-dotenv
-boto3
 pandas
 numpy
-spacy
-docling
-mistralai
 openai
-webdriver-manager
-selenium
-pinecone
-chromadb
 scikit-learn
 sentence-transformers
