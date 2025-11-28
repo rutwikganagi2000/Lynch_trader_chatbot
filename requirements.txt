@@ -10,3 +10,7 @@ numpy
 openai
 scikit-learn
 sentence-transformers
+chromadb
+plotly
+streamlit
+chromadb
