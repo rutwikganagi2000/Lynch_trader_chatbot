@@ -80,10 +80,16 @@ if st.sidebar.button("🔄 Reset to Dow Jones"):
     try:
         response = requests.get(f"{API_URL}/dow_jones_stocks", timeout=5)
         if response.status_code == 200:
-            st.session_state.stock_list = response.json()['stocks']
+            result = response.json()
+            st.session_state.stock_list = result['stocks']
+            # Show success message based on source
+            if result.get('source') == 'yahoo_fin API':
+                st.sidebar.success(f"✅ Loaded {result['count']} Dow Jones stocks from API")
+            else:
+                st.sidebar.info(f"✅ Loaded {result['count']} default Dow Jones stocks")
             st.rerun()
-    except:
-        st.error("Failed to load Dow Jones stocks")
+    except Exception as e:
+        st.sidebar.error(f"Connection error: {str(e)}")
 
 
 # ==================== PAGE 1: Talk with Lynch ====================
@@ -205,7 +211,7 @@ elif page == "Financial Dashboard":
                     st.markdown("---")
                     
                     # ===== LIVE VISUALIZATIONS =====
-                    st.header("📊 Live Visual Analysis - 16 Charts")
+                    st.header("📊 Live Visual Analysis - 18 Charts")
                     st.caption("🔴 All charts display real-time data from Yahoo Finance")
                     
                     tab1, tab2, tab3, tab4, tab5 = st.tabs([
@@ -312,7 +318,7 @@ elif page == "Financial Dashboard":
                                 ))
                                 
                                 fig3.update_layout(
-                                    title="Target Median vs Current Price (LIVE)",
+                                    title="🔴 LIVE Target Median vs Current Price",
                                     xaxis_title="Stock",
                                     yaxis_title="Price ($)",
                                     barmode='group',
@@ -320,8 +326,8 @@ elif page == "Financial Dashboard":
                                 )
                                 st.plotly_chart(fig3, use_container_width=True)
                                 
-                                # Show upside/downside
-                                st.markdown("**💡 Upside Potential**")
+                                # Chart 4: Upside Potential Table
+                                st.markdown("**💡 Upside/Downside Potential**")
                                 upside_data = []
                                 for ticker in valid_tickers:
                                     current = df.loc['currentPrice', ticker]
@@ -331,25 +337,26 @@ elif page == "Financial Dashboard":
                                         'Stock': ticker,
                                         'Current': f"${current:.2f}",
                                         'Target': f"${target:.2f}",
-                                        'Upside %': f"{upside:.1f}%"
+                                        'Upside %': f"{upside:+.1f}%"
                                     })
                                 
-                                st.dataframe(pd.DataFrame(upside_data), use_container_width=True, hide_index=True)
+                                upside_df = pd.DataFrame(upside_data)
+                                st.dataframe(upside_df, use_container_width=True, hide_index=True)
                     
                     # ===== TAB 2: CASH & DEBT (LIVE) =====
                     with tab2:
                         st.subheader("💵 Cash, Debt & Liquidity (LIVE)")
                         
-                        # Chart 4: Total Cash vs Total Debt (LIVE)
+                        # Chart 5: Total Cash vs Total Debt (LIVE)
                         if 'totalCash' in df.index and 'totalDebt' in df.index:
                             cash_data = df.loc['totalCash'].dropna()
                             debt_data = df.loc['totalDebt'].dropna()
                             common_tickers = list(set(cash_data.index) & set(debt_data.index))
                             
                             if common_tickers:
-                                fig4 = go.Figure()
+                                fig5 = go.Figure()
                                 
-                                fig4.add_trace(go.Bar(
+                                fig5.add_trace(go.Bar(
                                     name='Total Cash',
                                     x=common_tickers,
                                     y=[cash_data[t] / 1e9 for t in common_tickers],
@@ -358,7 +365,7 @@ elif page == "Financial Dashboard":
                                     marker_color='lightgreen'
                                 ))
                                 
-                                fig4.add_trace(go.Bar(
+                                fig5.add_trace(go.Bar(
                                     name='Total Debt',
                                     x=common_tickers,
                                     y=[debt_data[t] / 1e9 for t in common_tickers],
@@ -367,23 +374,23 @@ elif page == "Financial Dashboard":
                                     marker_color='lightcoral'
                                 ))
                                 
-                                fig4.update_layout(
+                                fig5.update_layout(
                                     title="🔴 LIVE Total Cash vs Total Debt (Billions $)",
                                     xaxis_title="Stock",
                                     yaxis_title="Amount (Billions $)",
                                     barmode='group',
                                     height=450
                                 )
-                                st.plotly_chart(fig4, use_container_width=True)
+                                st.plotly_chart(fig5, use_container_width=True)
                         
-                        # Chart 5: Debt-to-Equity Ratio (LIVE)
+                        # Chart 6: Debt-to-Equity Ratio (LIVE)
                         if 'debtToEquity' in df.index:
                             dte_data = df.loc['debtToEquity'].dropna()
                             
                             if len(dte_data) > 0:
                                 colors = ['green' if x < 50 else 'orange' if x < 100 else 'red' for x in dte_data.values]
                                 
-                                fig5 = go.Figure(data=[
+                                fig6 = go.Figure(data=[
                                     go.Bar(
                                         x=dte_data.index,
                                         y=dte_data.values,
@@ -393,66 +400,70 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig5.add_hline(y=100, line_dash="dash", line_color="red",
+                                fig6.add_hline(y=100, line_dash="dash", line_color="red",
                                               annotation_text="High Leverage (100)")
-                                fig5.add_hline(y=50, line_dash="dot", line_color="orange",
+                                fig6.add_hline(y=50, line_dash="dot", line_color="orange",
                                               annotation_text="Moderate (50)")
                                 
-                                fig5.update_layout(
+                                fig6.update_layout(
                                     title="🔴 LIVE Debt-to-Equity Ratio",
                                     xaxis_title="Stock",
                                     yaxis_title="Debt/Equity Ratio",
                                     height=450
                                 )
-                                st.plotly_chart(fig5, use_container_width=True)
+                                st.plotly_chart(fig6, use_container_width=True)
                                 st.caption("🟢 Green: Healthy (<50) | 🟡 Orange: Moderate (50-100) | 🔴 Red: High Risk (>100)")
                         
-                        # Chart 6: Liquidity Ratios (LIVE)
+                        # Chart 7: Liquidity Ratios (LIVE)
                         if 'currentRatio' in df.index and 'quickRatio' in df.index:
                             current_ratio = df.loc['currentRatio'].dropna()
                             quick_ratio = df.loc['quickRatio'].dropna()
                             common_tickers = list(set(current_ratio.index) & set(quick_ratio.index))
                             
                             if common_tickers:
-                                fig6 = go.Figure()
+                                fig7 = go.Figure()
                                 
-                                fig6.add_trace(go.Scatter(
+                                fig7.add_trace(go.Scatter(
                                     name='Current Ratio',
                                     x=common_tickers,
                                     y=[current_ratio[t] for t in common_tickers],
                                     mode='markers+lines',
                                     marker=dict(size=12, color='blue'),
-                                    line=dict(width=2)
+                                    line=dict(width=2),
+                                    text=[f"{current_ratio[t]:.2f}" for t in common_tickers],
+                                    textposition='top center'
                                 ))
                                 
-                                fig6.add_trace(go.Scatter(
+                                fig7.add_trace(go.Scatter(
                                     name='Quick Ratio',
                                     x=common_tickers,
                                     y=[quick_ratio[t] for t in common_tickers],
                                     mode='markers+lines',
                                     marker=dict(size=12, color='green'),
-                                    line=dict(width=2)
+                                    line=dict(width=2),
+                                    text=[f"{quick_ratio[t]:.2f}" for t in common_tickers],
+                                    textposition='bottom center'
                                 ))
                                 
-                                fig6.add_hline(y=1.0, line_dash="dash", line_color="red",
+                                fig7.add_hline(y=1.0, line_dash="dash", line_color="red",
                                               annotation_text="Healthy Threshold (1.0)")
                                 
-                                fig6.update_layout(
+                                fig7.update_layout(
                                     title="🔴 LIVE Liquidity Ratios",
                                     xaxis_title="Stock",
                                     yaxis_title="Ratio",
                                     height=450,
                                     hovermode='x unified'
                                 )
-                                st.plotly_chart(fig6, use_container_width=True)
+                                st.plotly_chart(fig7, use_container_width=True)
                                 st.caption("📖 Ratios > 1.0 indicate good short-term liquidity")
                         
-                        # Chart 7: Free Cash Flow (LIVE)
+                        # Chart 8: Free Cash Flow (LIVE)
                         if 'freeCashflow' in df.index:
                             fcf_data = df.loc['freeCashflow'].dropna()
                             
                             if len(fcf_data) > 0:
-                                fig7 = go.Figure(data=[
+                                fig8 = go.Figure(data=[
                                     go.Bar(
                                         x=fcf_data.index,
                                         y=[x / 1e9 for x in fcf_data.values],
@@ -462,21 +473,21 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig7.update_layout(
+                                fig8.update_layout(
                                     title="🔴 LIVE Free Cash Flow (Billions $)",
                                     xaxis_title="Stock",
                                     yaxis_title="FCF (Billions $)",
                                     height=450
                                 )
-                                st.plotly_chart(fig7, use_container_width=True)
-                                st.caption("🟢 Green: Positive FCF | 🔴 Red: Negative FCF")
+                                st.plotly_chart(fig8, use_container_width=True)
+                                st.caption("🟢 Green: Positive FCF (Good) | 🔴 Red: Negative FCF (Concerning)")
                         
-                        # Chart 8: Cash Per Share (LIVE)
+                        # Chart 9: Cash Per Share (LIVE)
                         if 'totalCashPerShare' in df.index:
                             cash_ps = df.loc['totalCashPerShare'].dropna()
                             
                             if len(cash_ps) > 0:
-                                fig8 = go.Figure(data=[
+                                fig9 = go.Figure(data=[
                                     go.Bar(
                                         x=cash_ps.index,
                                         y=cash_ps.values,
@@ -486,28 +497,28 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig8.update_layout(
+                                fig9.update_layout(
                                     title="🔴 LIVE Cash Per Share ($)",
                                     xaxis_title="Stock",
                                     yaxis_title="Cash Per Share ($)",
                                     height=400
                                 )
-                                st.plotly_chart(fig8, use_container_width=True)
+                                st.plotly_chart(fig9, use_container_width=True)
                     
                     # ===== TAB 3: PROFITABILITY (LIVE) =====
                     with tab3:
                         st.subheader("📈 Profitability Metrics (LIVE)")
                         
-                        # Chart 9: ROE vs ROA (LIVE)
+                        # Chart 10: ROE vs ROA (LIVE)
                         if 'returnOnEquity' in df.index and 'returnOnAssets' in df.index:
                             roe_data = df.loc['returnOnEquity'].dropna()
                             roa_data = df.loc['returnOnAssets'].dropna()
                             common_tickers = list(set(roe_data.index) & set(roa_data.index))
                             
                             if common_tickers:
-                                fig9 = go.Figure()
+                                fig10 = go.Figure()
                                 
-                                fig9.add_trace(go.Bar(
+                                fig10.add_trace(go.Bar(
                                     name='ROE',
                                     x=common_tickers,
                                     y=[roe_data[t] * 100 for t in common_tickers],
@@ -516,7 +527,7 @@ elif page == "Financial Dashboard":
                                     marker_color='darkgreen'
                                 ))
                                 
-                                fig9.add_trace(go.Bar(
+                                fig10.add_trace(go.Bar(
                                     name='ROA',
                                     x=common_tickers,
                                     y=[roa_data[t] * 100 for t in common_tickers],
@@ -525,16 +536,17 @@ elif page == "Financial Dashboard":
                                     marker_color='lightgreen'
                                 ))
                                 
-                                fig9.update_layout(
+                                fig10.update_layout(
                                     title="🔴 LIVE Return on Equity vs Return on Assets (%)",
                                     xaxis_title="Stock",
                                     yaxis_title="Return (%)",
                                     barmode='group',
                                     height=450
                                 )
-                                st.plotly_chart(fig9, use_container_width=True)
+                                st.plotly_chart(fig10, use_container_width=True)
+                                st.caption("💡 Higher is better - ROE shows profit relative to shareholder equity")
                         
-                        # Chart 10: All Profit Margins (LIVE)
+                        # Chart 11: All Profit Margins (LIVE)
                         margin_metrics = ['grossMargins', 'ebitdaMargins', 'operatingMargins', 'profitMargins']
                         available_margins = [m for m in margin_metrics if m in df.index]
                         
@@ -551,31 +563,34 @@ elif page == "Financial Dashboard":
                                 valid_tickers = [t for t in valid_tickers if pd.notna(df.loc[m, t])]
                             
                             if valid_tickers:
-                                fig10 = go.Figure()
+                                fig11 = go.Figure()
                                 
-                                for margin in available_margins:
+                                colors = ['#2E86AB', '#A23B72', '#F18F01', '#C73E1D']
+                                for i, margin in enumerate(available_margins):
                                     values = [df.loc[margin, t] * 100 for t in valid_tickers]
-                                    fig10.add_trace(go.Bar(
+                                    fig11.add_trace(go.Bar(
                                         name=margin_names.get(margin, margin),
                                         x=valid_tickers,
-                                        y=values
+                                        y=values,
+                                        marker_color=colors[i % len(colors)]
                                     ))
                                 
-                                fig10.update_layout(
+                                fig11.update_layout(
                                     title="🔴 LIVE Profit Margins Breakdown (%)",
                                     xaxis_title="Stock",
                                     yaxis_title="Margin (%)",
                                     barmode='group',
                                     height=500
                                 )
-                                st.plotly_chart(fig10, use_container_width=True)
+                                st.plotly_chart(fig11, use_container_width=True)
+                                st.caption("💡 Higher margins = More profitable operations")
                         
-                        # Chart 11: EBITDA (LIVE)
+                        # Chart 12: EBITDA (LIVE)
                         if 'ebitda' in df.index:
                             ebitda_data = df.loc['ebitda'].dropna()
                             
                             if len(ebitda_data) > 0:
-                                fig11 = go.Figure(data=[
+                                fig12 = go.Figure(data=[
                                     go.Bar(
                                         x=ebitda_data.index,
                                         y=[x / 1e9 for x in ebitda_data.values],
@@ -585,85 +600,89 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig11.update_layout(
+                                fig12.update_layout(
                                     title="🔴 LIVE EBITDA (Billions $)",
                                     xaxis_title="Stock",
                                     yaxis_title="EBITDA (Billions $)",
                                     height=450
                                 )
-                                st.plotly_chart(fig11, use_container_width=True)
+                                st.plotly_chart(fig12, use_container_width=True)
                     
                     # ===== TAB 4: GROWTH & REVENUE (LIVE) =====
                     with tab4:
                         st.subheader("📊 Growth & Revenue Metrics (LIVE)")
                         
-                        # Chart 12: Revenue Growth vs Earnings Growth (LIVE)
+                        # Chart 13: Revenue Growth vs Earnings Growth (LIVE)
                         if 'revenueGrowth' in df.index and 'earningsGrowth' in df.index:
                             rev_growth = df.loc['revenueGrowth'].dropna()
                             earn_growth = df.loc['earningsGrowth'].dropna()
                             common_tickers = list(set(rev_growth.index) & set(earn_growth.index))
                             
                             if common_tickers:
-                                fig12 = go.Figure()
+                                fig13 = go.Figure()
                                 
-                                fig12.add_trace(go.Bar(
+                                fig13.add_trace(go.Bar(
                                     name='Revenue Growth',
                                     x=common_tickers,
                                     y=[rev_growth[t] * 100 for t in common_tickers],
-                                    text=[f"{rev_growth[t]*100:.1f}%" for t in common_tickers],
+                                    text=[f"{rev_growth[t]*100:+.1f}%" for t in common_tickers],
                                     textposition='outside',
                                     marker_color='skyblue'
                                 ))
                                 
-                                fig12.add_trace(go.Bar(
+                                fig13.add_trace(go.Bar(
                                     name='Earnings Growth',
                                     x=common_tickers,
                                     y=[earn_growth[t] * 100 for t in common_tickers],
-                                    text=[f"{earn_growth[t]*100:.1f}%" for t in common_tickers],
+                                    text=[f"{earn_growth[t]*100:+.1f}%" for t in common_tickers],
                                     textposition='outside',
                                     marker_color='salmon'
                                 ))
                                 
-                                fig12.add_hline(y=0, line_dash="solid", line_color="black", line_width=1)
+                                fig13.add_hline(y=0, line_dash="solid", line_color="black", line_width=1)
                                 
-                                fig12.update_layout(
+                                fig13.update_layout(
                                     title="🔴 LIVE Revenue Growth vs Earnings Growth (%)",
                                     xaxis_title="Stock",
                                     yaxis_title="Growth Rate (%)",
                                     barmode='group',
                                     height=450
                                 )
-                                st.plotly_chart(fig12, use_container_width=True)
+                                st.plotly_chart(fig13, use_container_width=True)
+                                st.caption("💡 Positive growth (above 0%) is favorable")
                         
-                        # Chart 13: Total Revenue (LIVE)
+                        # Chart 14: Total Revenue (LIVE)
                         if 'totalRevenue' in df.index:
                             revenue_data = df.loc['totalRevenue'].dropna()
                             
                             if len(revenue_data) > 0:
-                                fig13 = go.Figure(data=[
+                                # Sort by revenue for better visualization
+                                sorted_data = revenue_data.sort_values(ascending=False)
+                                
+                                fig14 = go.Figure(data=[
                                     go.Bar(
-                                        x=revenue_data.index,
-                                        y=[x / 1e9 for x in revenue_data.values],
-                                        text=[f"${x/1e9:.1f}B" for x in revenue_data.values],
+                                        x=sorted_data.index,
+                                        y=[x / 1e9 for x in sorted_data.values],
+                                        text=[f"${x/1e9:.1f}B" for x in sorted_data.values],
                                         textposition='outside',
                                         marker_color='mediumseagreen'
                                     )
                                 ])
                                 
-                                fig13.update_layout(
-                                    title="🔴 LIVE Total Revenue (Billions $)",
+                                fig14.update_layout(
+                                    title="🔴 LIVE Total Revenue (Billions $) - Sorted",
                                     xaxis_title="Stock",
                                     yaxis_title="Revenue (Billions $)",
                                     height=450
                                 )
-                                st.plotly_chart(fig13, use_container_width=True)
+                                st.plotly_chart(fig14, use_container_width=True)
                         
-                        # Chart 14: Operating Cash Flow (LIVE)
+                        # Chart 15: Operating Cash Flow (LIVE)
                         if 'operatingCashflow' in df.index:
                             ocf_data = df.loc['operatingCashflow'].dropna()
                             
                             if len(ocf_data) > 0:
-                                fig14 = go.Figure(data=[
+                                fig15 = go.Figure(data=[
                                     go.Bar(
                                         x=ocf_data.index,
                                         y=[x / 1e9 for x in ocf_data.values],
@@ -673,20 +692,20 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig14.update_layout(
+                                fig15.update_layout(
                                     title="🔴 LIVE Operating Cash Flow (Billions $)",
                                     xaxis_title="Stock",
                                     yaxis_title="OCF (Billions $)",
                                     height=450
                                 )
-                                st.plotly_chart(fig14, use_container_width=True)
+                                st.plotly_chart(fig15, use_container_width=True)
                         
-                        # Chart 15: Gross Profits (LIVE)
+                        # Chart 16: Gross Profits (LIVE)
                         if 'grossProfits' in df.index:
                             gp_data = df.loc['grossProfits'].dropna()
                             
                             if len(gp_data) > 0:
-                                fig15 = go.Figure(data=[
+                                fig16 = go.Figure(data=[
                                     go.Bar(
                                         x=gp_data.index,
                                         y=[x / 1e9 for x in gp_data.values],
@@ -696,20 +715,20 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig15.update_layout(
+                                fig16.update_layout(
                                     title="🔴 LIVE Gross Profits (Billions $)",
                                     xaxis_title="Stock",
                                     yaxis_title="Gross Profit (Billions $)",
                                     height=450
                                 )
-                                st.plotly_chart(fig15, use_container_width=True)
+                                st.plotly_chart(fig16, use_container_width=True)
                         
-                        # Chart 16: Revenue Per Share (LIVE)
+                        # Chart 17: Revenue Per Share (LIVE)
                         if 'revenuePerShare' in df.index:
                             rps_data = df.loc['revenuePerShare'].dropna()
                             
                             if len(rps_data) > 0:
-                                fig16 = go.Figure(data=[
+                                fig17 = go.Figure(data=[
                                     go.Bar(
                                         x=rps_data.index,
                                         y=rps_data.values,
@@ -719,19 +738,19 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig16.update_layout(
+                                fig17.update_layout(
                                     title="🔴 LIVE Revenue Per Share ($)",
                                     xaxis_title="Stock",
                                     yaxis_title="Revenue Per Share ($)",
                                     height=400
                                 )
-                                st.plotly_chart(fig16, use_container_width=True)
+                                st.plotly_chart(fig17, use_container_width=True)
                     
                     # ===== TAB 5: ANALYST RATINGS (LIVE) =====
                     with tab5:
                         st.subheader("🎯 Analyst Ratings (LIVE)")
                         
-                        # Chart 17: Recommendation Mean (LIVE)
+                        # Chart 18: Recommendation Mean (LIVE)
                         if 'recommendationMean' in df.index:
                             rec_data = df.loc['recommendationMean'].dropna()
                             
@@ -749,7 +768,7 @@ elif page == "Financial Dashboard":
                                     else:
                                         colors.append('red')
                                 
-                                fig17 = go.Figure(data=[
+                                fig18 = go.Figure(data=[
                                     go.Bar(
                                         x=rec_data.index,
                                         y=rec_data.values,
@@ -759,27 +778,27 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig17.add_hline(y=1.5, line_dash="dot", line_color="green",
-                                               annotation_text="Strong Buy (1.5)")
-                                fig17.add_hline(y=2.5, line_dash="dot", line_color="blue",
-                                               annotation_text="Buy/Hold (2.5)")
+                                fig18.add_hline(y=1.5, line_dash="dot", line_color="green",
+                                               annotation_text="Strong Buy (≤1.5)")
+                                fig18.add_hline(y=2.5, line_dash="dot", line_color="blue",
+                                               annotation_text="Buy/Hold (≤2.5)")
                                 
-                                fig17.update_layout(
+                                fig18.update_layout(
                                     title="🔴 LIVE Analyst Recommendation (1=Strong Buy, 5=Sell)",
                                     xaxis_title="Stock",
                                     yaxis_title="Recommendation Score",
                                     yaxis_range=[0, 5.5],
                                     height=450
                                 )
-                                st.plotly_chart(fig17, use_container_width=True)
-                                st.caption("🟢 1-1.5: Strong Buy | 🟡 1.5-2.5: Buy | 🟠 2.5-3.5: Hold | 🔴 3.5-5: Sell")
+                                st.plotly_chart(fig18, use_container_width=True)
+                                st.caption("🟢 1-1.5: Strong Buy | 🟢 1.5-2.5: Buy | 🟡 2.5-3.5: Hold | 🔴 3.5-5: Sell")
                         
-                        # Chart 18: Number of Analysts (LIVE)
+                        # Chart 19: Number of Analysts (LIVE)
                         if 'numberOfAnalystOpinions' in df.index:
                             analyst_count = df.loc['numberOfAnalystOpinions'].dropna()
                             
                             if len(analyst_count) > 0:
-                                fig18 = go.Figure(data=[
+                                fig19 = go.Figure(data=[
                                     go.Bar(
                                         x=analyst_count.index,
                                         y=analyst_count.values,
@@ -789,17 +808,17 @@ elif page == "Financial Dashboard":
                                     )
                                 ])
                                 
-                                fig18.update_layout(
+                                fig19.update_layout(
                                     title="🔴 LIVE Number of Analyst Opinions",
                                     xaxis_title="Stock",
                                     yaxis_title="Number of Analysts",
                                     height=450
                                 )
-                                st.plotly_chart(fig18, use_container_width=True)
-                                st.caption("💡 More analysts = More market coverage and confidence")
+                                st.plotly_chart(fig19, use_container_width=True)
+                                st.caption("💡 More analysts = More market coverage and institutional interest")
                     
                     st.markdown("---")
-                    st.info("🔴 **All data is LIVE** - Refresh this page to get the latest values from Yahoo Finance")
+                    st.info("🔴 **All data is LIVE from Yahoo Finance** - Click 'Refresh Data' button at the top to get the latest values")
                     
                 else:
                     st.error(f"Error: {response.status_code} - {response.text}")
