@@ -34,7 +34,7 @@ if 'stock_list' not in st.session_state:
 st.sidebar.title("🧭 Navigation")
 page = st.sidebar.radio(
     "Go to", 
-    ["Talk with Lynch", "Financial Dashboard"]
+    ["Talk with Lynch", "Financial Dashboard", "K-Means Clustering Analysis"]
 )
 
 st.sidebar.markdown("---")
@@ -1114,7 +1114,7 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig18, use_container_width=True)
                                 st.caption("🟢 1-1.5: Strong Buy | 🟢 1.5-2.5: Buy | 🟡 2.5-3.5: Hold | 🔴 3.5-5: Sell")
                         
-                        
+
                         # Chart 19: Number of Analysts (LIVE)
                         if 'numberOfAnalystOpinions' in df.index:
                             analyst_count = df.loc['numberOfAnalystOpinions'].dropna()
@@ -1148,6 +1148,11 @@ elif page == "Financial Dashboard":
             except Exception as e:
                 st.error(f"Failed to fetch LIVE data: {str(e)}")
                 st.exception(e)
+
+
+elif page == "K-Means Clustering Analysis":
+    st.title("📊 K Means Clustering")
+
 
 
 # Footer
