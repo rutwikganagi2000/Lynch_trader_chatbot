@@ -1114,29 +1114,29 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig18, use_container_width=True)
                                 st.caption("🟢 1-1.5: Strong Buy | 🟢 1.5-2.5: Buy | 🟡 2.5-3.5: Hold | 🔴 3.5-5: Sell")
                         
-                        # # Chart 19: Number of Analysts (LIVE)
-                        # if 'numberOfAnalystOpinions' in df.index:
-                        #     analyst_count = df.loc['numberOfAnalystOpinions'].dropna()
+                        # Chart 19: Number of Analysts (LIVE)
+                        if 'numberOfAnalystOpinions' in df.index:
+                            analyst_count = df.loc['numberOfAnalystOpinions'].dropna()
                             
-                        #     if len(analyst_count) > 0:
-                        #         fig19 = go.Figure(data=[
-                        #             go.Bar(
-                        #                 x=analyst_count.index,
-                        #                 y=analyst_count.values,
-                        #                 text=analyst_count.values.astype(int),
-                        #                 textposition='outside',
-                        #                 marker_color='mediumpurple'
-                        #             )
-                        #         ])
+                            if len(analyst_count) > 0:
+                                fig19 = go.Figure(data=[
+                                    go.Bar(
+                                        x=analyst_count.index,
+                                        y=analyst_count.values,
+                                        text=analyst_count.values.astype(int),
+                                        textposition='outside',
+                                        marker_color='mediumpurple'
+                                    )
+                                ])
                                 
-                        #         fig19.update_layout(
-                        #             title="🔴 LIVE Number of Analyst Opinions",
-                        #             xaxis_title="Stock",
-                        #             yaxis_title="Number of Analysts",
-                        #             height=450
-                        #         )
-                        #         st.plotly_chart(fig19, use_container_width=True)
-                        #         st.caption("💡 More analysts = More market coverage and institutional interest")
+                                fig19.update_layout(
+                                    title="🔴 LIVE Number of Analyst Opinions",
+                                    xaxis_title="Stock",
+                                    yaxis_title="Number of Analysts",
+                                    height=450
+                                )
+                                st.plotly_chart(fig19, use_container_width=True)
+                                st.caption("💡 More analysts = More market coverage and institutional interest")
                     
                     st.markdown("---")
                     st.info("🔴 **All data is LIVE from Yahoo Finance** - Click 'Refresh Data' button at the top to get the latest values")

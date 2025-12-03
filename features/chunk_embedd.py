@@ -227,7 +227,7 @@ Answer: Provide a clear, accurate answer based on the context above."""
         print(f"Error calling OpenAI API: {str(e)}")
         return f"Error generating answer: {str(e)}"
 
-
+#
 def check_models_status():
     """Check which models are available locally"""
     status = {

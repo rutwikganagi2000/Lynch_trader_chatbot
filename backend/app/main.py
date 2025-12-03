@@ -155,7 +155,7 @@ def get_financial_data(request: StockListRequest):
 def chatbot_response(user_input: QueryRequest) -> dict:
     print(f"Received query: {user_input.query}")
     print(f"Model type: {user_input.model_type}, Model name: {user_input.model_name}")
-    
+    # types
     user_query = user_input.query
     model_type = user_input.model_type
     model_name = user_input.model_name
