@@ -2,7 +2,7 @@ import os
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from dotenv import load_dotenv
-from typing import List
+from typing import List, Optional
 import pandas as pd
 import numpy as np
 import yahoo_fin.stock_info as si
@@ -17,6 +17,8 @@ from features.chunk_embedd import generate_answer, query_chromadb
 
 class QueryRequest(BaseModel):
     query: str
+    model_type: Optional[str] = "openai"  # "openai" or "flan"
+    model_name: Optional[str] = "gpt-4o-mini"  # specific model name
 
 class StockListRequest(BaseModel):
     tickers: List[str]
@@ -149,27 +151,35 @@ def get_financial_data(request: StockListRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
 
+
 @app.post("/chatbot_response")
 def chatbot_response(user_input: QueryRequest) -> dict:
-    print("Received query:", user_input.query)
+    print(f"Received query: {user_input.query}")
+    print(f"Model type: {user_input.model_type}, Model name: {user_input.model_name}")
+    # types
     user_query = user_input.query
+    model_type = user_input.model_type
+    model_name = user_input.model_name
+    
     try:
         retrieved_chunks = query_chromadb(user_query, top_k=3)
         print(f"Retrieved {len(retrieved_chunks)} relevant chunks.")
-        print(f"Chunks type: {type(retrieved_chunks)}")
-        print(f"First chunk (if exists): {retrieved_chunks[0] if retrieved_chunks else 'None'}")
-
-        answer = generate_answer(user_query, retrieved_chunks)
+        
+        answer = generate_answer(
+            user_query, 
+            retrieved_chunks, 
+            model_type=model_type,
+            model_name=model_name
+        )
         print("Generated answer successfully.")
         
         return {
             "answer": answer,
-            "sources": retrieved_chunks
+            "sources": retrieved_chunks,
+            "model_used": f"{model_type}: {model_name}"
         }
     except Exception as e:
         import traceback
         error_details = traceback.format_exc()
         print(f"Error details:\n{error_details}")
         raise HTTPException(status_code=500, detail=f"Error processing query: {str(e)}")
-    
-    

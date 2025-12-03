@@ -31,7 +31,6 @@ if 'stock_list' not in st.session_state:
     except:
         st.session_state.stock_list = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'JPM', 'GS']
 
-# Sidebar Navigation
 st.sidebar.title("🧭 Navigation")
 page = st.sidebar.radio(
     "Go to", 
@@ -45,57 +44,186 @@ st.sidebar.info("💡 **Peter Lynch Investment System**\n\n🔴 LIVE DATA from Y
 st.sidebar.markdown("---")
 st.sidebar.subheader("📋 Manage Stocks")
 
-with st.sidebar.form("add_stock_form"):
-    new_ticker = st.text_input("Add Stock Ticker", placeholder="e.g., TSLA").upper()
-    add_button = st.form_submit_button("➕ Add Stock")
-    
-    if add_button and new_ticker:
-        if new_ticker not in st.session_state.stock_list:
-            st.session_state.stock_list.append(new_ticker)
-            st.success(f"Added {new_ticker}!")
-            st.rerun()
-        else:
-            st.warning(f"{new_ticker} already in the list!")
+# Initialize common stock list for suggestions (you can expand this)
+if 'all_available_tickers' not in st.session_state:
+    st.session_state.all_available_tickers = [
+        'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'NVDA', 'META', 'TSLA', 'BRK.B', 'V', 'UNH',
+        'JPM', 'JNJ', 'WMT', 'XOM', 'PG', 'MA', 'HD', 'CVX', 'MRK', 'ABBV',
+        'KO', 'PEP', 'COST', 'AVGO', 'ADBE', 'MCD', 'NFLX', 'CRM', 'CSCO', 'AMD',
+        'INTC', 'TMO', 'DIS', 'ABT', 'NKE', 'DHR', 'VZ', 'PFE', 'TXN', 'NEE',
+        'AMGN', 'HON', 'UNP', 'BMY', 'LOW', 'RTX', 'UPS', 'QCOM', 'BA', 'SBUX',
+        'IBM', 'INTU', 'CAT', 'GS', 'AXP', 'SPGI', 'DE', 'BLK', 'GILD', 'AMT',
+        'MMM', 'SHW', 'TRV', 'BKNG', 'MDLZ', 'CI', 'ZTS', 'ADP', 'ISRG', 'NOW',
+        'GE', 'MMC', 'CB', 'SO', 'DUK', 'EOG', 'PLD', 'REGN', 'TGT', 'SCHW',
+        'CVS', 'MO', 'USB', 'BSX', 'CME', 'CL', 'LMT', 'SYK', 'EL', 'LRCX'
+    ]
 
-# Display and manage current stocks
-st.sidebar.markdown("**Current Stocks:**")
-st.sidebar.caption(f"Total: {len(st.session_state.stock_list)} stocks")
+# Multi-select for adding/removing stocks
+st.sidebar.markdown("**Select Stocks:**")
 
-display_count = min(10, len(st.session_state.stock_list))
-for ticker in st.session_state.stock_list[:display_count]:
-    col1, col2 = st.sidebar.columns([3, 1])
-    col1.write(f"• {ticker}")
-    if col2.button("❌", key=f"delete_{ticker}"):
-        st.session_state.stock_list.remove(ticker)
+# Get available tickers not in current list (for adding)
+available_to_add = [t for t in st.session_state.all_available_tickers if t not in st.session_state.stock_list]
+
+# Multi-select for adding stocks
+selected_to_add = st.sidebar.multiselect(
+    "Add stocks to your portfolio:",
+    options=sorted(available_to_add),
+    default=[],
+    key="stocks_to_add",
+    help="Select one or more stocks to add"
+)
+
+if st.sidebar.button("➕ Add Selected Stocks", use_container_width=True):
+    if selected_to_add:
+        for ticker in selected_to_add:
+            if ticker not in st.session_state.stock_list:
+                st.session_state.stock_list.append(ticker)
+        st.sidebar.success(f"✅ Added {len(selected_to_add)} stock(s)!")
+        st.rerun()
+    else:
+        st.sidebar.warning("Please select stocks to add")
+
+st.sidebar.markdown("---")
+
+# Display current stocks in a collapsible dropdown
+with st.sidebar.expander(f"📊 Current Portfolio ({len(st.session_state.stock_list)} stocks)", expanded=True):
+    if st.session_state.stock_list:
+        # Multi-select for removing stocks
+        selected_to_remove = st.multiselect(
+            "Select stocks to remove:",
+            options=sorted(st.session_state.stock_list),
+            default=[],
+            key="stocks_to_remove",
+            help="Select one or more stocks to remove"
+        )
+        
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("❌ Remove Selected", use_container_width=True):
+                if selected_to_remove:
+                    for ticker in selected_to_remove:
+                        if ticker in st.session_state.stock_list:
+                            st.session_state.stock_list.remove(ticker)
+                    st.success(f"🗑️ Removed {len(selected_to_remove)} stock(s)!")
+                    st.rerun()
+                else:
+                    st.warning("Please select stocks to remove")
+        
+        with col2:
+            if st.button("🗑️ Clear All", use_container_width=True):
+                st.session_state.stock_list = []
+                st.rerun()
+        
+        # Display current stocks as a list
+        st.markdown("**Active Stocks:**")
+        for ticker in sorted(st.session_state.stock_list):
+            st.markdown(f"✓ {ticker}")
+    else:
+        st.info("No stocks in portfolio. Add stocks above!")
+
+st.sidebar.markdown("---")
+
+# Quick actions
+st.sidebar.markdown("**Quick Actions:**")
+col1, col2 = st.sidebar.columns(2)
+
+with col1:
+    if st.button("🔄 Dow Jones", use_container_width=True):
+        try:
+            response = requests.get(f"{API_URL}/dow_jones_stocks", timeout=5)
+            if response.status_code == 200:
+                result = response.json()
+                st.session_state.stock_list = result['stocks']
+                st.sidebar.success(f"✅ Loaded {result['count']} stocks")
+                st.rerun()
+        except Exception as e:
+            st.sidebar.error(f"Error: {str(e)}")
+
+with col2:
+    if st.button("⭐ Tech Giants", use_container_width=True):
+        tech_stocks = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'NVDA', 'TSLA', 'NFLX']
+        st.session_state.stock_list = tech_stocks
+        st.sidebar.success(f"✅ Loaded {len(tech_stocks)} tech stocks")
         st.rerun()
 
-if len(st.session_state.stock_list) > 10:
-    st.sidebar.caption(f"...and {len(st.session_state.stock_list) - 10} more stocks")
-
-if st.sidebar.button("🗑️ Clear All Stocks"):
-    st.session_state.stock_list = []
-    st.rerun()
-
-if st.sidebar.button("🔄 Reset to Dow Jones"):
-    try:
-        response = requests.get(f"{API_URL}/dow_jones_stocks", timeout=5)
-        if response.status_code == 200:
-            result = response.json()
-            st.session_state.stock_list = result['stocks']
-            # Show success message based on source
-            if result.get('source') == 'yahoo_fin API':
-                st.sidebar.success(f"✅ Loaded {result['count']} Dow Jones stocks from API")
+# Custom ticker input (for tickers not in the preset list)
+st.sidebar.markdown("---")
+with st.sidebar.expander("➕ Add Custom Ticker"):
+    custom_ticker = st.text_input(
+        "Enter ticker symbol:",
+        placeholder="e.g., TSLA",
+        key="custom_ticker_input"
+    ).upper()
+    
+    if st.button("Add Custom Ticker", use_container_width=True):
+        if custom_ticker:
+            if custom_ticker not in st.session_state.stock_list:
+                st.session_state.stock_list.append(custom_ticker)
+                # Also add to available tickers for future use
+                if custom_ticker not in st.session_state.all_available_tickers:
+                    st.session_state.all_available_tickers.append(custom_ticker)
+                st.success(f"✅ Added {custom_ticker}!")
+                st.rerun()
             else:
-                st.sidebar.info(f"✅ Loaded {result['count']} default Dow Jones stocks")
-            st.rerun()
-    except Exception as e:
-        st.sidebar.error(f"Connection error: {str(e)}")
+                st.warning(f"{custom_ticker} already in portfolio!")
+        else:
+            st.warning("Please enter a ticker symbol")
 
 
 # ==================== PAGE 1: Talk with Lynch ====================
 if page == "Talk with Lynch":
     st.title("💬 Talk with Lynch")
     st.markdown("Ask me anything about trading, technical analysis, or investment strategies!")
+    
+    # Model Selector
+    st.markdown("---")
+    col1, col2 = st.columns([2, 1])
+    
+    with col1:
+        model_provider = st.selectbox(
+            "🤖 Select AI Model Provider:",
+            options=["OpenAI", "Google FLAN-T5"],
+            index=0,
+            help="Choose which AI model to use for generating responses"
+        )
+    
+    with col2:
+        if model_provider == "OpenAI":
+            model_options = {
+                "GPT-4o Mini": "gpt-4o-mini",
+                "GPT-4": "gpt-4",
+                "GPT-3.5 Turbo": "gpt-3.5-turbo"
+            }
+            selected_model_display = st.selectbox(
+                "Model Version:",
+                options=list(model_options.keys()),
+                index=0
+            )
+            selected_model = model_options[selected_model_display]
+            model_type = "openai"
+        else:  # Google FLAN-T5
+            model_options = {
+                "FLAN-T5 Small": "google/flan-t5-small",
+                "FLAN-T5 Base": "google/flan-t5-base",
+                "FLAN-T5 Large": "google/flan-t5-large"
+            }
+            selected_model_display = st.selectbox(
+                "Model Version:",
+                options=list(model_options.keys()),
+                index=1
+            )
+            selected_model = model_options[selected_model_display]
+            model_type = "flan"
+    
+    # Display model info
+    if model_type == "openai":
+        st.info(f"🤖 Using **{selected_model_display}** - Fast, high-quality responses with GPT technology")
+    else:
+        st.info(f"🤖 Using **{selected_model_display}** - Open-source Google model, runs locally")
+        if "large" in selected_model:
+            st.warning("⚠️ Large model may take longer to load on first use")
+    
+    st.markdown("---")
     
     # Display chat history
     chat_container = st.container()
@@ -104,7 +232,11 @@ if page == "Talk with Lynch":
             if message['role'] == 'user':
                 st.chat_message("user").write(message['content'])
             else:
-                st.chat_message("assistant").write(message['content'])
+                with st.chat_message("assistant"):
+                    st.write(message['content'])
+                    # Show which model was used
+                    if 'model_info' in message:
+                        st.caption(f"🤖 {message['model_info']}")
     
     # Chat input
     user_query = st.chat_input("Type your question here...")
@@ -120,35 +252,52 @@ if page == "Talk with Lynch":
         st.chat_message("user").write(user_query)
         
         # Call backend API
-        with st.spinner("Thinking..."):
+        with st.spinner(f"🤖 Thinking with {selected_model_display}..."):
             try:
                 response = requests.post(
                     f"{API_URL}/chatbot_response",
-                    json={"query": user_query},
-                    timeout=30
+                    json={
+                        "query": user_query,
+                        "model_type": model_type,
+                        "model_name": selected_model
+                    },
+                    timeout=60  # Increased timeout for FLAN models
                 )
                 
                 if response.status_code == 200:
-                    bot_response = response.json().get('answer', 'No response received.')
+                    result = response.json()
+                    bot_response = result.get('answer', 'No response received.')
+                    model_used = result.get('model_used', 'Unknown')
                 else:
                     bot_response = f"Error: {response.status_code} - {response.text}"
+                    model_used = None
                     
             except requests.exceptions.RequestException as e:
                 bot_response = f"Connection error: {str(e)}"
+                model_used = None
         
         # Add bot response to chat history
         st.session_state.chat_history.append({
             'role': 'assistant',
-            'content': bot_response
+            'content': bot_response,
+            'model_info': model_used
         })
         
         # Display bot response
-        st.chat_message("assistant").write(bot_response)
+        with st.chat_message("assistant"):
+            st.write(bot_response)
+            if model_used:
+                st.caption(f"🤖 {model_used}")
     
-    # Clear chat button
-    if st.button("🗑️ Clear Chat History"):
-        st.session_state.chat_history = []
-        st.rerun()
+    # Clear chat button and model info
+    col1, col2 = st.columns([3, 1])
+    with col1:
+        if st.button("🗑️ Clear Chat History"):
+            st.session_state.chat_history = []
+            st.rerun()
+    
+    with col2:
+        st.caption(f"💬 {len(st.session_state.chat_history)//2} messages")
 
 
 # ==================== PAGE 2: Financial Dashboard - LIVE DATA ====================
@@ -187,26 +336,198 @@ elif page == "Financial Dashboard":
                     
                     df = pd.DataFrame(financial_data)
                     
-                    # ===== LIVE DATA TABLE =====
-                    st.subheader("📋 Live Financial Data Table")
-                    st.caption("🔴 Real-time data from Yahoo Finance - Updates every time you refresh")
+                    # ===== FUNDAMENTAL RATIOS SELECTOR =====
+                    st.markdown("---")
+                    st.subheader("📋 Fundamental Ratios Analysis")
                     
-                    df_display = df.T  # Transpose: stocks as rows, metrics as columns
+                    # Define ratio categories
+                    ratio_categories = {
+                        "All": {
+                            "metrics": [
+                                'currentPrice', 'targetMeanPrice', 'targetMedianPrice',
+                                'returnOnEquity', 'returnOnAssets', 'profitMargins', 
+                                'grossMargins', 'ebitdaMargins', 'operatingMargins',
+                                'currentRatio', 'quickRatio', 'totalCashPerShare',
+                                'earningsGrowth', 'revenueGrowth', 'revenuePerShare',
+                                'debtToEquity', 'freeCashflow', 'operatingCashflow',
+                                'totalCash', 'totalDebt', 'ebitda'
+                            ],
+                            "description": "All available fundamental metrics"
+                        },
+                        "Profitability Ratios": {
+                            "metrics": [
+                                'returnOnEquity', 'returnOnAssets', 'profitMargins',
+                                'grossMargins', 'ebitdaMargins', 'operatingMargins',
+                                'grossProfits', 'ebitda'
+                            ],
+                            "description": "Measures how efficiently a company generates profit from its operations"
+                        },
+                        "Liquidity Ratios": {
+                            "metrics": [
+                                'currentRatio', 'quickRatio', 'totalCash', 
+                                'totalCashPerShare', 'freeCashflow', 'operatingCashflow'
+                            ],
+                            "description": "Measures a company's ability to meet short-term financial obligations"
+                        },
+                        "Growth Metrics": {
+                            "metrics": [
+                                'earningsGrowth', 'revenueGrowth', 'totalRevenue',
+                                'revenuePerShare', 'grossProfits'
+                            ],
+                            "description": "Measures how quickly a company is expanding its business and revenues"
+                        },
+                        "Valuation Metrics": {
+                            "metrics": [
+                                'currentPrice', 'targetMeanPrice', 'targetMedianPrice',
+                                'debtToEquity', 'totalDebt', 'freeCashflow',
+                                'operatingCashflow', 'ebitda'
+                            ],
+                            "description": "Measures company's financial health and market value relative to fundamentals"
+                        }
+                    }
                     
-                    # Display with scrolling
-                    st.dataframe(
-                        df_display,
-                        use_container_width=True,
-                        height=600
-                    )
+                    # Ratio selector dropdown
+                    col1, col2 = st.columns([2, 1])
+                    with col1:
+                        selected_category = st.selectbox(
+                            "Select Ratio Category:",
+                            options=list(ratio_categories.keys()),
+                            index=0,
+                            help="Choose which fundamental ratios to display"
+                        )
                     
-                    csv = df_display.to_csv()
-                    st.download_button(
-                        label="📥 Download LIVE Data as CSV",
-                        data=csv,
-                        file_name=f"live_financial_data_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
-                        mime="text/csv"
-                    )
+                    with col2:
+                        st.metric("Category", selected_category, delta=None)
+                    
+                    # Show category description
+                    st.info(f"📖 **{selected_category}**: {ratio_categories[selected_category]['description']}")
+                    
+                    # Filter metrics based on selection
+                    selected_metrics = ratio_categories[selected_category]['metrics']
+                    available_selected_metrics = [m for m in selected_metrics if m in df.index]
+                    
+                    if available_selected_metrics:
+                        filtered_df = df.loc[available_selected_metrics].T  # Transpose: stocks as rows
+                        
+                        st.markdown(f"### 📊 {selected_category} - Live Data Table")
+                        st.caption(f"🔴 Real-time data for {len(filtered_df)} stocks | {len(available_selected_metrics)} metrics")
+                        
+                        # Format the dataframe for better display
+                        formatted_df = filtered_df.copy()
+                        
+                        # Format numeric columns
+                        for col in formatted_df.columns:
+                            if col in ['returnOnEquity', 'returnOnAssets', 'profitMargins', 
+                                      'grossMargins', 'ebitdaMargins', 'operatingMargins',
+                                      'earningsGrowth', 'revenueGrowth']:
+                                # Convert decimals to percentages
+                                formatted_df[col] = formatted_df[col].apply(
+                                    lambda x: f"{x*100:.2f}%" if pd.notna(x) else "N/A"
+                                )
+                            elif col in ['currentPrice', 'targetMeanPrice', 'targetMedianPrice',
+                                        'totalCashPerShare', 'revenuePerShare']:
+                                # Format as currency
+                                formatted_df[col] = formatted_df[col].apply(
+                                    lambda x: f"${x:.2f}" if pd.notna(x) else "N/A"
+                                )
+                            elif col in ['totalCash', 'totalDebt', 'freeCashflow', 
+                                        'operatingCashflow', 'totalRevenue', 'grossProfits', 'ebitda']:
+                                # Format large numbers in billions
+                                formatted_df[col] = formatted_df[col].apply(
+                                    lambda x: f"${x/1e9:.2f}B" if pd.notna(x) else "N/A"
+                                )
+                            elif col in ['currentRatio', 'quickRatio', 'debtToEquity']:
+                                # Format ratios
+                                formatted_df[col] = formatted_df[col].apply(
+                                    lambda x: f"{x:.2f}" if pd.notna(x) else "N/A"
+                                )
+                        
+                        # Display the formatted table
+                        st.dataframe(
+                            formatted_df,
+                            use_container_width=True,
+                            height=400
+                        )
+                        
+                        # Download button
+                        csv = filtered_df.to_csv()
+                        st.download_button(
+                            label=f"📥 Download {selected_category} as CSV",
+                            data=csv,
+                            file_name=f"{selected_category.lower().replace(' ', '_')}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv",
+                            mime="text/csv"
+                        )
+                        
+                        # ===== METRIC EXPLANATIONS DROPDOWN =====
+                        st.markdown("---")
+                        st.markdown("### 📚 Metric Definitions")
+                        
+                        # Define explanations for each metric
+                        metric_explanations = {
+                            "currentPrice": "**Current Price**: The latest trading price of the stock in the market.",
+                            "targetMeanPrice": "**Target Mean Price**: Average price target set by financial analysts.",
+                            "targetMedianPrice": "**Target Median Price**: Median price target set by financial analysts.",
+                            
+                            "returnOnEquity": "**Return on Equity (ROE)**: Measures profitability by revealing how much profit a company generates with shareholders' equity. Formula: Net Income / Shareholder's Equity. Higher is better (>15% is good).",
+                            "returnOnAssets": "**Return on Assets (ROA)**: Indicates how profitable a company is relative to its total assets. Formula: Net Income / Total Assets. Higher is better (>5% is good).",
+                            "profitMargins": "**Profit Margin**: Shows what percentage of revenue is actual profit. Formula: Net Income / Revenue. Higher is better (>10% is good).",
+                            "grossMargins": "**Gross Margin**: Percentage of revenue remaining after direct costs. Formula: (Revenue - COGS) / Revenue. Higher is better (>40% is good).",
+                            "ebitdaMargins": "**EBITDA Margin**: Operating performance before interest, taxes, depreciation, and amortization. Higher is better (>15% is good).",
+                            "operatingMargins": "**Operating Margin**: Profit from operations as percentage of revenue. Formula: Operating Income / Revenue. Higher is better (>15% is good).",
+                            "grossProfits": "**Gross Profits**: Total revenue minus cost of goods sold (COGS). Indicates basic profitability.",
+                            "ebitda": "**EBITDA**: Earnings Before Interest, Taxes, Depreciation, and Amortization. Measures operating performance.",
+                            
+                            "currentRatio": "**Current Ratio**: Measures ability to pay short-term obligations. Formula: Current Assets / Current Liabilities. Above 1.0 is healthy, above 2.0 is very good.",
+                            "quickRatio": "**Quick Ratio (Acid Test)**: More stringent liquidity measure excluding inventory. Formula: (Current Assets - Inventory) / Current Liabilities. Above 1.0 is good.",
+                            "totalCash": "**Total Cash**: Cash and cash equivalents available. More cash = better financial flexibility.",
+                            "totalCashPerShare": "**Cash Per Share**: Total cash divided by outstanding shares. Higher indicates better liquidity per share.",
+                            "freeCashflow": "**Free Cash Flow (FCF)**: Cash available after capital expenditures. Formula: Operating Cash Flow - CapEx. Positive is good, higher is better.",
+                            "operatingCashflow": "**Operating Cash Flow (OCF)**: Cash generated from normal business operations. Positive and growing is ideal.",
+                            
+                            "earningsGrowth": "**Earnings Growth**: Year-over-year change in earnings. Positive growth is good, sustained >10% is excellent.",
+                            "revenueGrowth": "**Revenue Growth**: Year-over-year change in total revenue. Positive growth indicates expanding business.",
+                            "totalRevenue": "**Total Revenue**: Total income from sales before any expenses. Bigger companies have higher revenue.",
+                            "revenuePerShare": "**Revenue Per Share**: Total revenue divided by outstanding shares. Increasing trend is positive.",
+                            
+                            "debtToEquity": "**Debt-to-Equity Ratio**: Measures financial leverage. Formula: Total Debt / Shareholder's Equity. Below 1.0 is conservative, below 2.0 is acceptable, above 2.0 may be risky.",
+                            "totalDebt": "**Total Debt**: Sum of short-term and long-term debt. Lower relative to assets is better.",
+                        }
+                        
+                        # Get explanations for currently displayed metrics
+                        displayed_metric_explanations = {
+                            metric: explanation 
+                            for metric, explanation in metric_explanations.items() 
+                            if metric in available_selected_metrics
+                        }
+                        
+                        if displayed_metric_explanations:
+                            explanation_choice = st.selectbox(
+                                "Select a metric to see its definition:",
+                                options=["Select a metric..."] + list(displayed_metric_explanations.keys()),
+                                format_func=lambda x: x.replace('_', ' ').title() if x != "Select a metric..." else x
+                            )
+                            
+                            if explanation_choice != "Select a metric...":
+                                st.markdown(displayed_metric_explanations[explanation_choice])
+                                
+                                # Add interpretation guide based on category
+                                if selected_category == "Profitability Ratios":
+                                    st.success("💡 **Quick Interpretation**: Higher percentages indicate better profitability. Compare against industry averages and competitors.")
+                                elif selected_category == "Liquidity Ratios":
+                                    st.success("💡 **Quick Interpretation**: Ratios > 1.0 indicate good liquidity. Very high ratios (>3) might indicate inefficient use of assets.")
+                                elif selected_category == "Growth Metrics":
+                                    st.success("💡 **Quick Interpretation**: Positive and consistent growth is ideal. Compare growth rates to industry peers and historical performance.")
+                                elif selected_category == "Valuation Metrics":
+                                    st.success("💡 **Quick Interpretation**: Lower debt and higher cash flow indicate better financial health. Price targets above current price suggest potential upside.")
+                            
+                            # Show all explanations in expander
+                            with st.expander("📖 View All Metric Definitions"):
+                                for metric, explanation in displayed_metric_explanations.items():
+                                    st.markdown(explanation)
+                                    st.markdown("---")
+                        
+                    else:
+                        st.warning(f"No data available for {selected_category}")
                     
                     st.markdown("---")
                     
@@ -792,6 +1113,7 @@ elif page == "Financial Dashboard":
                                 )
                                 st.plotly_chart(fig18, use_container_width=True)
                                 st.caption("🟢 1-1.5: Strong Buy | 🟢 1.5-2.5: Buy | 🟡 2.5-3.5: Hold | 🔴 3.5-5: Sell")
+                        
                         
                         # Chart 19: Number of Analysts (LIVE)
                         if 'numberOfAnalystOpinions' in df.index:
