@@ -1154,6 +1154,7 @@ elif page == "K-Means Clustering Analysis":
     st.title("📊 K Means Clustering")
 
 
+
 # Footer
 st.sidebar.markdown("---")
 st.sidebar.markdown("📈 **Peter Lynch Trading Assistant**")
