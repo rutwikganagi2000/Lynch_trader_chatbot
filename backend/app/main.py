@@ -151,6 +151,7 @@ def get_financial_data(request: StockListRequest):
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Error: {str(e)}")
 
+
 @app.post("/chatbot_response")
 def chatbot_response(user_input: QueryRequest) -> dict:
     print(f"Received query: {user_input.query}")

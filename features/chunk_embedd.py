@@ -220,6 +220,7 @@ Answer: Provide a clear, accurate answer based on the context above."""
             max_tokens=500
         )
         
+        
         answer = response.choices[0].message.content
         return answer
         
