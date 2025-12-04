@@ -79,7 +79,17 @@ def create_chromadb(chunks, temp_dir=TEMP_DIR):
         chroma_client = chromadb.Client()
     else:
         chroma_client = chromadb.PersistentClient(path=TEMP_DIR)
-    collection_doc_sem = chroma_client.get_or_create_collection(name="peter_lynch")
+
+    try:
+        chroma_client.delete_collection(name="peter_lynch")
+        print("🗑️ Deleted existing collection")
+    except:
+        pass
+
+    collection_doc_sem = chroma_client.create_collection(
+        name="peter_lynch",
+        metadata={"hnsw:space": "cosine"}  # Use cosine similarity
+    )
     df, chunks, chunk_embeddings = create_embeddings()
 
     embeddings_list = chunk_embeddings.cpu().numpy().tolist() # Convert to list
@@ -90,21 +100,77 @@ def create_chromadb(chunks, temp_dir=TEMP_DIR):
             embeddings=embeddings_list,
             documents=chunks
         )
+    print(f"Created collection with {len(chunks)} chunks using COSINE distance")
         
 
+# def query_chromadb(user_query, top_k=5):
+#     chroma_client = chromadb.PersistentClient(path=TEMP_DIR)
+#     collection = chroma_client.get_collection(f"peter_lynch")
+
+#     model = get_model()
+#     query_embedding = model.encode(user_query, convert_to_tensor=True)
+#     query_embedding = query_embedding.cpu().numpy().tolist()
+
+#     results = collection.query(
+#         query_embeddings=query_embedding,
+#         n_results=top_k,
+#     )       
+#     return results["documents"]
+
+
 def query_chromadb(user_query, top_k=5):
+    high_threshold=0.15
+    very_low_threshold=0.005
     chroma_client = chromadb.PersistentClient(path=TEMP_DIR)
-    collection = chroma_client.get_collection(f"peter_lynch")
+    collection = chroma_client.get_collection("peter_lynch")
 
     model = get_model()
     query_embedding = model.encode(user_query, convert_to_tensor=True)
     query_embedding = query_embedding.cpu().numpy().tolist()
 
+    # Get more results than needed to filter properly
     results = collection.query(
         query_embeddings=query_embedding,
         n_results=top_k,
-    )       
-    return results["documents"]
+    )
+    
+    # Extract documents and distances
+    documents = results["documents"][0] if results["documents"] else []
+    distances = results["distances"][0] if results.get("distances") else []
+
+    print(f"\nRetrieved {documents} \n with distances {distances}")
+    
+    similarities = [1 / (1 + dist) for dist in distances]
+    
+    print(f"\n🔍 Query: {user_query[:50]}...")
+    print(f"📊 Similarity scores: {[f'{s:.3f}' for s in similarities]}")
+    
+    # Filter based on thresholds
+    high_quality = [(doc, sim) for doc, sim in zip(documents, similarities) if sim >= high_threshold]
+    
+    if high_quality:
+        filtered_chunks = [doc for doc, sim in high_quality[:top_k]]
+        print(f"✅ Found {len(filtered_chunks)} high-quality chunks (similarity >= {high_threshold})")
+        return [filtered_chunks]
+    
+    # medium_quality = [(doc, sim) for doc, sim in zip(documents, similarities) if sim >= low_threshold]
+    
+    # if medium_quality:
+    #     filtered_chunks = [doc for doc, sim in medium_quality[:2]]
+    #     print(f"⚠️ Found {len(filtered_chunks)} medium-quality chunks (similarity >= {low_threshold})")
+    #     return [filtered_chunks]
+    
+    very_low_quality = [(doc, sim) for doc, sim in zip(documents, similarities) if sim >= very_low_threshold]
+    
+    if very_low_quality:
+        filtered_chunks = [doc for doc, sim in very_low_quality[:2]]
+        print(f"⚠️⚠️ Found {len(filtered_chunks)} low-quality chunks (similarity >= {very_low_threshold})")
+        return [filtered_chunks]
+    
+    print(f"❌ No relevant chunks found (all similarities < {very_low_threshold})")
+    if similarities:
+        print(f"   Best similarity was: {similarities[0]:.3f}")
+    return [[]]
 
 
 def load_flan_model(model_name):
@@ -135,60 +201,75 @@ def load_flan_model(model_name):
 
 
 def generate_answer_flan(user_query, retrieved_chunks, model_name="google/flan-t5-base"):
-    """Generate answer using Google FLAN-T5 model"""
+    """Generate answer using Google FLAN-T5 model with optimized context handling"""
     if retrieved_chunks and isinstance(retrieved_chunks[0], list):
         retrieved_chunks = retrieved_chunks[0]
     if not retrieved_chunks:
         return "I don't have enough information to answer that question."
     
-    context = "\n".join([chunk for chunk in retrieved_chunks])
-    
-    prompt = f"""You are Peter Lynch, a legendary investor. Use the following information to answer the question.
+    retrieved_chunks = retrieved_chunks[:2]
 
-Context:
-{context}
+    # Join context
+    full_context = "\n".join([chunk.split('|')[1] for chunk in retrieved_chunks])
 
-Question: {user_query}
+    max_context_chars = 1200  # ~300 tokens for context
+    if len(full_context) > max_context_chars:
+        full_context = full_context[:max_context_chars] + "..."
+        print(f"Context truncated to fit model limits")
 
-Answer:"""
+    prompt = f"""Context: {full_context}
+Based on context above, provide a clear answer to question below:
+Question: {user_query}"""
+
+    # if len(prompt) > 2000:
+    #     return "please provide a shorter question"
     
     try:
         # Load model (from local if available)
         tokenizer, model = load_flan_model(model_name)
         
-        # Tokenize input
-        inputs = tokenizer(prompt, return_tensors="pt", max_length=512, truncation=True)
+        # Tokenize input with attention to length
+        inputs = tokenizer(
+            prompt, 
+            return_tensors="pt", 
+            max_length=512,  # FLAN-T5's hard limit
+            truncation=True,
+            padding=True
+        )
         
-        # Generate response
+        # Check if we're hitting the limit
+        input_length = inputs.input_ids.shape[1]
+        if input_length >= 510:
+            print(f"⚠️ Warning: Input very close to 512 token limit ({input_length} tokens)")
+        
+        # Generate response with better parameters
         with torch.no_grad():
             outputs = model.generate(
                 inputs.input_ids,
-                max_length=300,
-                num_beams=4,
+                max_new_tokens=200,  # Generate up to 200 NEW tokens (not total)
+                num_beams=4,         # Beam search for better quality
                 early_stopping=True,
-                temperature=0.7,
+                temperature=0.7,     # Some randomness
                 do_sample=True,
-                top_p=0.9
+                top_p=0.9,
+                repetition_penalty=1.2,  # Reduce repetition
+                no_repeat_ngram_size=3   # Avoid repeating 3-grams
             )
         
         answer = tokenizer.decode(outputs[0], skip_special_tokens=True)
-        return answer
+        
+        # Post-process: Remove any repeated context
+        if answer.startswith("Context:") or answer.startswith("Question:"):
+            # Model sometimes echoes the prompt
+            answer = answer.split("Answer:")[-1].strip()
+        
+        return answer if answer else "I couldn't generate a proper answer. Please try rephrasing your question."
         
     except Exception as e:
         print(f"Error using FLAN model: {str(e)}")
         return f"Error generating answer with FLAN: {str(e)}"
 
-
 def generate_answer(user_query, retrieved_chunks, model_type="openai", model_name="gpt-4o-mini"):
-    """
-    Generate answer using specified model
-    
-    Args:
-        user_query: User's question
-        retrieved_chunks: Context from ChromaDB
-        model_type: "openai" or "flan"
-        model_name: Specific model name (e.g., "gpt-4o-mini" or "google/flan-t5-base")
-    """
     if model_type == "flan":
         return generate_answer_flan(user_query, retrieved_chunks, model_name)
     
@@ -220,7 +301,7 @@ Answer: Provide a clear, accurate answer based on the context above."""
             max_tokens=500
         )
         
-        
+
         answer = response.choices[0].message.content
         return answer
         
@@ -228,7 +309,7 @@ Answer: Provide a clear, accurate answer based on the context above."""
         print(f"Error calling OpenAI API: {str(e)}")
         return f"Error generating answer: {str(e)}"
 
-#
+
 def check_models_status():
     """Check which models are available locally"""
     status = {

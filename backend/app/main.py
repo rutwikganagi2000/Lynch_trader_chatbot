@@ -162,7 +162,7 @@ def chatbot_response(user_input: QueryRequest) -> dict:
     model_name = user_input.model_name
     
     try:
-        retrieved_chunks = query_chromadb(user_query, top_k=3)
+        retrieved_chunks = query_chromadb(user_query, top_k=5)
         print(f"Retrieved {len(retrieved_chunks)} relevant chunks.")
         
         answer = generate_answer(

@@ -220,8 +220,6 @@ if page == "Talk with Lynch":
         st.info(f"🤖 Using **{selected_model_display}** - Fast, high-quality responses with GPT technology")
     else:
         st.info(f"🤖 Using **{selected_model_display}** - Open-source Google model, runs locally")
-        if "large" in selected_model:
-            st.warning("⚠️ Large model may take longer to load on first use")
     
     st.markdown("---")
     
@@ -317,7 +315,7 @@ elif page == "Financial Dashboard":
     st.markdown("**Displaying real-time financial metrics for selected stocks**")
     
     if not st.session_state.stock_list:
-        st.warning("⚠️ No stocks selected. Please add stocks from the sidebar.")
+        st.warning("⚠️ No stocks to display. Please add stocks from the sidebar.")
     else:
         with st.spinner(f"🔴 Fetching LIVE data for {len(st.session_state.stock_list)} stocks from Yahoo Finance..."):
             try:
@@ -335,7 +333,90 @@ elif page == "Financial Dashboard":
                     st.success(f"✅ LIVE DATA LOADED: {len(metrics)} metrics for {len(data['tickers'])} stocks")
                     
                     df = pd.DataFrame(financial_data)
+
+                    # ===== STOCK FILTER SECTION =====
+                    st.markdown("---")
+                    st.subheader("🎯 Select Stocks to Analyze")
                     
+                    # Initialize selected_stocks in session state if not exists
+                    if 'selected_stocks_filter' not in st.session_state:
+                        st.session_state.selected_stocks_filter = []
+                    
+                    if 'applied_stocks_filter' not in st.session_state:
+                        st.session_state.applied_stocks_filter = []
+                    
+                    col1, col2 = st.columns([4, 1])
+                    
+                    with col1:
+                        # Multi-select for stocks (empty by default)
+                        selected_stocks = st.multiselect(
+                            "Choose stocks to display (leave empty for all):",
+                            options=sorted(st.session_state.stock_list),
+                            default=st.session_state.selected_stocks_filter,
+                            help="Select one or more stocks to analyze. Leave empty to analyze all stocks.",
+                            key="stock_multiselect"
+                        )
+                        # Update session state with current selection (not yet applied)
+                        st.session_state.selected_stocks_filter = selected_stocks
+                    
+                    with col2:
+                        st.markdown("&nbsp;")  # Spacing to align with multiselect
+                        # Apply button
+                        if st.button("🔍 Apply Filter", use_container_width=True, type="primary"):
+                            st.session_state.applied_stocks_filter = selected_stocks
+                            st.rerun()
+                    
+                    # Quick action buttons
+                    col1, col2, col3 = st.columns([1, 1, 1])
+                    
+                    with col1:
+                        # Quick select all button
+                        if st.button("✅ Select All", use_container_width=True):
+                            st.session_state.selected_stocks_filter = sorted(st.session_state.stock_list)
+                            st.session_state.applied_stocks_filter = sorted(st.session_state.stock_list)
+                            st.rerun()
+                    
+                    with col2:
+                        # Quick clear button
+                        if st.button("❌ Clear Selection", use_container_width=True):
+                            st.session_state.selected_stocks_filter = []
+                            st.session_state.applied_stocks_filter = []
+                            st.rerun()
+                    
+                    with col3:
+                        # Reset to show all
+                        if st.button("🔄 Reset to All", use_container_width=True):
+                            st.session_state.selected_stocks_filter = []
+                            st.session_state.applied_stocks_filter = []
+                            st.rerun()
+                    
+                    # Use the APPLIED filter for actual analysis
+                    applied_stocks = st.session_state.applied_stocks_filter
+                    
+                    # Display current filter status
+                    if applied_stocks:
+                        st.success(f"✅ **Currently analyzing {len(applied_stocks)} stock(s)**: {', '.join(applied_stocks)}")
+                    else:
+                        st.success(f"✅ **Currently analyzing ALL {len(st.session_state.stock_list)} stocks** (no filter applied)")
+                    
+                    # Show pending changes notification
+                    if selected_stocks != applied_stocks:
+                        if selected_stocks:
+                            st.warning(f"⚠️ **Filter pending**: {len(selected_stocks)} stock(s) selected. Click '🔍 Apply Filter' to update analysis.")
+                        else:
+                            st.warning(f"⚠️ **Filter pending**: Will show all stocks. Click '🔍 Apply Filter' to update analysis.")
+                    
+                    # ===== FILTER DATAFRAME BASED ON APPLIED SELECTION =====
+                    # Use applied_stocks instead of selected_stocks
+                    if applied_stocks:
+                        df_filtered = df[applied_stocks]
+                        stocks_to_analyze = applied_stocks
+                    else:
+                        df_filtered = df  # Use all stocks
+                        stocks_to_analyze = st.session_state.stock_list
+                    
+                    st.markdown("---")
+
                     # ===== FUNDAMENTAL RATIOS SELECTOR =====
                     st.markdown("---")
                     st.subheader("📋 Fundamental Ratios Analysis")
@@ -343,15 +424,16 @@ elif page == "Financial Dashboard":
                     # Define ratio categories
                     ratio_categories = {
                         "All": {
-                            "metrics": [
-                                'currentPrice', 'targetMeanPrice', 'targetMedianPrice',
-                                'returnOnEquity', 'returnOnAssets', 'profitMargins', 
-                                'grossMargins', 'ebitdaMargins', 'operatingMargins',
-                                'currentRatio', 'quickRatio', 'totalCashPerShare',
-                                'earningsGrowth', 'revenueGrowth', 'revenuePerShare',
-                                'debtToEquity', 'freeCashflow', 'operatingCashflow',
-                                'totalCash', 'totalDebt', 'ebitda'
-                            ],
+                        "metrics": [
+                            'maxAge',
+                            'currentPrice',
+                            'targetHighPrice','targetLowPrice','targetMeanPrice', 'targetMedianPrice','recommendationMean',
+                            'recommendationKey','numberOfAnalystOpinions','totalCash','totalCashPerShare','ebitda','totalDebt',
+                            'quickRatio','currentRatio','totalRevenue','debtToEquity','revenuePerShare','returnOnAssets',
+                            'returnOnEquity','grossProfits','freeCashflow','operatingCashflow','earningsGrowth',
+                            'revenueGrowth','grossMargins','ebitdaMargins','operatingMargins', 
+                            'profitMargins','financialCurrency'
+                        ],
                             "description": "All available fundamental metrics"
                         },
                         "Profitability Ratios": {
@@ -404,10 +486,10 @@ elif page == "Financial Dashboard":
                     
                     # Filter metrics based on selection
                     selected_metrics = ratio_categories[selected_category]['metrics']
-                    available_selected_metrics = [m for m in selected_metrics if m in df.index]
+                    available_selected_metrics = [m for m in selected_metrics if m in df_filtered.index]
                     
                     if available_selected_metrics:
-                        filtered_df = df.loc[available_selected_metrics].T  # Transpose: stocks as rows
+                        filtered_df = df_filtered.loc[available_selected_metrics].T  # Transpose: stocks as rows
                         
                         st.markdown(f"### 📊 {selected_category} - Live Data Table")
                         st.caption(f"🔴 Real-time data for {len(filtered_df)} stocks | {len(available_selected_metrics)} metrics")
@@ -415,32 +497,32 @@ elif page == "Financial Dashboard":
                         # Format the dataframe for better display
                         formatted_df = filtered_df.copy()
                         
-                        # Format numeric columns
-                        for col in formatted_df.columns:
-                            if col in ['returnOnEquity', 'returnOnAssets', 'profitMargins', 
-                                      'grossMargins', 'ebitdaMargins', 'operatingMargins',
-                                      'earningsGrowth', 'revenueGrowth']:
-                                # Convert decimals to percentages
-                                formatted_df[col] = formatted_df[col].apply(
-                                    lambda x: f"{x*100:.2f}%" if pd.notna(x) else "N/A"
-                                )
-                            elif col in ['currentPrice', 'targetMeanPrice', 'targetMedianPrice',
-                                        'totalCashPerShare', 'revenuePerShare']:
-                                # Format as currency
-                                formatted_df[col] = formatted_df[col].apply(
-                                    lambda x: f"${x:.2f}" if pd.notna(x) else "N/A"
-                                )
-                            elif col in ['totalCash', 'totalDebt', 'freeCashflow', 
-                                        'operatingCashflow', 'totalRevenue', 'grossProfits', 'ebitda']:
-                                # Format large numbers in billions
-                                formatted_df[col] = formatted_df[col].apply(
-                                    lambda x: f"${x/1e9:.2f}B" if pd.notna(x) else "N/A"
-                                )
-                            elif col in ['currentRatio', 'quickRatio', 'debtToEquity']:
-                                # Format ratios
-                                formatted_df[col] = formatted_df[col].apply(
-                                    lambda x: f"{x:.2f}" if pd.notna(x) else "N/A"
-                                )
+                         # Format numeric columns
+                        # for col in formatted_df.columns:
+                        #     if col in ['returnOnEquity', 'returnOnAssets', 'profitMargins', 
+                        #               'grossMargins', 'ebitdaMargins', 'operatingMargins',
+                        #               'earningsGrowth', 'revenueGrowth']:
+                        #         # Convert decimals to percentages
+                        #         formatted_df[col] = formatted_df[col].apply(
+                        #             lambda x: f"{x*100:.2f}%" if pd.notna(x) else "N/A"
+                        #         )
+                        #     elif col in ['currentPrice', 'targetMeanPrice', 'targetMedianPrice',
+                        #                 'totalCashPerShare', 'revenuePerShare']:
+                        #         # Format as currency
+                        #         formatted_df[col] = formatted_df[col].apply(
+                        #             lambda x: f"${x:.2f}" if pd.notna(x) else "N/A"
+                        #         )
+                        #     elif col in ['totalCash', 'totalDebt', 'freeCashflow', 
+                        #                 'operatingCashflow', 'totalRevenue', 'grossProfits', 'ebitda']:
+                        #         # Format large numbers in billions
+                        #         formatted_df[col] = formatted_df[col].apply(
+                        #             lambda x: f"${x/1e9:.2f}B" if pd.notna(x) else "N/A"
+                        #         )
+                        #     elif col in ['currentRatio', 'quickRatio', 'debtToEquity']:
+                        #         # Format ratios
+                        #         formatted_df[col] = formatted_df[col].apply(
+                        #             lambda x: f"{x:.2f}" if pd.notna(x) else "N/A"
+                        #         )
                         
                         # Display the formatted table
                         st.dataframe(
@@ -548,8 +630,8 @@ elif page == "Financial Dashboard":
                         st.subheader("💰 Price & Valuation Metrics (LIVE)")
                         
                         # Chart 1: Current Price (LIVE)
-                        if 'currentPrice' in df.index:
-                            price_data = df.loc['currentPrice'].dropna()
+                        if 'currentPrice' in df_filtered.index:
+                            price_data = df_filtered.loc['currentPrice'].dropna()
                             if len(price_data) > 0:
                                 fig1 = go.Figure(data=[
                                     go.Bar(
@@ -569,15 +651,15 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig1, use_container_width=True)
                         
                         # Chart 2: Price Targets vs Current (LIVE)
-                        if all(x in df.index for x in ['targetHighPrice', 'targetMeanPrice', 'targetLowPrice', 'currentPrice']):
-                            tickers_with_targets = df.columns[df.loc['targetMeanPrice'].notna()].tolist()
+                        if all(x in df_filtered.index for x in ['targetHighPrice', 'targetMeanPrice', 'targetLowPrice', 'currentPrice']):
+                            tickers_with_targets = df_filtered.columns[df_filtered.loc['targetMeanPrice'].notna()].tolist()
                             
                             if tickers_with_targets:
                                 fig2 = go.Figure()
                                 
                                 fig2.add_trace(go.Scatter(
                                     x=tickers_with_targets,
-                                    y=df.loc['targetHighPrice'][tickers_with_targets],
+                                    y=df_filtered.loc['targetHighPrice'][tickers_with_targets],
                                     mode='markers',
                                     name='Target High',
                                     marker=dict(size=12, symbol='triangle-up', color='green')
@@ -585,7 +667,7 @@ elif page == "Financial Dashboard":
                                 
                                 fig2.add_trace(go.Scatter(
                                     x=tickers_with_targets,
-                                    y=df.loc['targetMeanPrice'][tickers_with_targets],
+                                    y=df_filtered.loc['targetMeanPrice'][tickers_with_targets],
                                     mode='markers+lines',
                                     name='Target Mean',
                                     marker=dict(size=14, color='orange'),
@@ -594,7 +676,7 @@ elif page == "Financial Dashboard":
                                 
                                 fig2.add_trace(go.Scatter(
                                     x=tickers_with_targets,
-                                    y=df.loc['targetLowPrice'][tickers_with_targets],
+                                    y=df_filtered.loc['targetLowPrice'][tickers_with_targets],
                                     mode='markers',
                                     name='Target Low',
                                     marker=dict(size=12, symbol='triangle-down', color='red')
@@ -602,7 +684,7 @@ elif page == "Financial Dashboard":
                                 
                                 fig2.add_trace(go.Scatter(
                                     x=tickers_with_targets,
-                                    y=df.loc['currentPrice'][tickers_with_targets],
+                                    y=df_filtered.loc['currentPrice'][tickers_with_targets],
                                     mode='markers',
                                     name='Current Price (LIVE)',
                                     marker=dict(size=16, symbol='diamond', color='blue')
@@ -618,8 +700,8 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig2, use_container_width=True)
                         
                         # Chart 3: Target Median vs Current (LIVE)
-                        if 'targetMedianPrice' in df.index and 'currentPrice' in df.index:
-                            valid_tickers = df.columns[(df.loc['targetMedianPrice'].notna()) & (df.loc['currentPrice'].notna())].tolist()
+                        if 'targetMedianPrice' in df_filtered.index and 'currentPrice' in df_filtered.index:
+                            valid_tickers = df_filtered.columns[(df_filtered.loc['targetMedianPrice'].notna()) & (df_filtered.loc['currentPrice'].notna())].tolist()
                             
                             if valid_tickers:
                                 fig3 = go.Figure()
@@ -627,14 +709,14 @@ elif page == "Financial Dashboard":
                                 fig3.add_trace(go.Bar(
                                     name='Target Median',
                                     x=valid_tickers,
-                                    y=df.loc['targetMedianPrice'][valid_tickers],
+                                    y=df_filtered.loc['targetMedianPrice'][valid_tickers],
                                     marker_color='lightcoral'
                                 ))
                                 
                                 fig3.add_trace(go.Bar(
                                     name='Current Price (LIVE)',
                                     x=valid_tickers,
-                                    y=df.loc['currentPrice'][valid_tickers],
+                                    y=df_filtered.loc['currentPrice'][valid_tickers],
                                     marker_color='lightblue'
                                 ))
                                 
@@ -651,8 +733,8 @@ elif page == "Financial Dashboard":
                                 st.markdown("**💡 Upside/Downside Potential**")
                                 upside_data = []
                                 for ticker in valid_tickers:
-                                    current = df.loc['currentPrice', ticker]
-                                    target = df.loc['targetMedianPrice', ticker]
+                                    current = df_filtered.loc['currentPrice', ticker]
+                                    target = df_filtered.loc['targetMedianPrice', ticker]
                                     upside = ((target - current) / current) * 100
                                     upside_data.append({
                                         'Stock': ticker,
@@ -669,9 +751,9 @@ elif page == "Financial Dashboard":
                         st.subheader("💵 Cash, Debt & Liquidity (LIVE)")
                         
                         # Chart 5: Total Cash vs Total Debt (LIVE)
-                        if 'totalCash' in df.index and 'totalDebt' in df.index:
-                            cash_data = df.loc['totalCash'].dropna()
-                            debt_data = df.loc['totalDebt'].dropna()
+                        if 'totalCash' in df_filtered.index and 'totalDebt' in df_filtered.index:
+                            cash_data = df_filtered.loc['totalCash'].dropna()
+                            debt_data = df_filtered.loc['totalDebt'].dropna()
                             common_tickers = list(set(cash_data.index) & set(debt_data.index))
                             
                             if common_tickers:
@@ -705,8 +787,8 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig5, use_container_width=True)
                         
                         # Chart 6: Debt-to-Equity Ratio (LIVE)
-                        if 'debtToEquity' in df.index:
-                            dte_data = df.loc['debtToEquity'].dropna()
+                        if 'debtToEquity' in df_filtered.index:
+                            dte_data = df_filtered.loc['debtToEquity'].dropna()
                             
                             if len(dte_data) > 0:
                                 colors = ['green' if x < 50 else 'orange' if x < 100 else 'red' for x in dte_data.values]
@@ -736,9 +818,9 @@ elif page == "Financial Dashboard":
                                 st.caption("🟢 Green: Healthy (<50) | 🟡 Orange: Moderate (50-100) | 🔴 Red: High Risk (>100)")
                         
                         # Chart 7: Liquidity Ratios (LIVE)
-                        if 'currentRatio' in df.index and 'quickRatio' in df.index:
-                            current_ratio = df.loc['currentRatio'].dropna()
-                            quick_ratio = df.loc['quickRatio'].dropna()
+                        if 'currentRatio' in df_filtered.index and 'quickRatio' in df_filtered.index:
+                            current_ratio = df_filtered.loc['currentRatio'].dropna()
+                            quick_ratio = df_filtered.loc['quickRatio'].dropna()
                             common_tickers = list(set(current_ratio.index) & set(quick_ratio.index))
                             
                             if common_tickers:
@@ -780,8 +862,8 @@ elif page == "Financial Dashboard":
                                 st.caption("📖 Ratios > 1.0 indicate good short-term liquidity")
                         
                         # Chart 8: Free Cash Flow (LIVE)
-                        if 'freeCashflow' in df.index:
-                            fcf_data = df.loc['freeCashflow'].dropna()
+                        if 'freeCashflow' in df_filtered.index:
+                            fcf_data = df_filtered.loc['freeCashflow'].dropna()
                             
                             if len(fcf_data) > 0:
                                 fig8 = go.Figure(data=[
@@ -804,8 +886,8 @@ elif page == "Financial Dashboard":
                                 st.caption("🟢 Green: Positive FCF (Good) | 🔴 Red: Negative FCF (Concerning)")
                         
                         # Chart 9: Cash Per Share (LIVE)
-                        if 'totalCashPerShare' in df.index:
-                            cash_ps = df.loc['totalCashPerShare'].dropna()
+                        if 'totalCashPerShare' in df_filtered.index:
+                            cash_ps = df_filtered.loc['totalCashPerShare'].dropna()
                             
                             if len(cash_ps) > 0:
                                 fig9 = go.Figure(data=[
@@ -831,9 +913,9 @@ elif page == "Financial Dashboard":
                         st.subheader("📈 Profitability Metrics (LIVE)")
                         
                         # Chart 10: ROE vs ROA (LIVE)
-                        if 'returnOnEquity' in df.index and 'returnOnAssets' in df.index:
-                            roe_data = df.loc['returnOnEquity'].dropna()
-                            roa_data = df.loc['returnOnAssets'].dropna()
+                        if 'returnOnEquity' in df_filtered.index and 'returnOnAssets' in df_filtered.index:
+                            roe_data = df_filtered.loc['returnOnEquity'].dropna()
+                            roa_data = df_filtered.loc['returnOnAssets'].dropna()
                             common_tickers = list(set(roe_data.index) & set(roa_data.index))
                             
                             if common_tickers:
@@ -869,7 +951,7 @@ elif page == "Financial Dashboard":
                         
                         # Chart 11: All Profit Margins (LIVE)
                         margin_metrics = ['grossMargins', 'ebitdaMargins', 'operatingMargins', 'profitMargins']
-                        available_margins = [m for m in margin_metrics if m in df.index]
+                        available_margins = [m for m in margin_metrics if m in df_filtered.index]
                         
                         if available_margins:
                             margin_names = {
@@ -879,16 +961,16 @@ elif page == "Financial Dashboard":
                                 'profitMargins': 'Profit Margin'
                             }
                             
-                            valid_tickers = df.columns
+                            valid_tickers = df_filtered.columns
                             for m in available_margins:
-                                valid_tickers = [t for t in valid_tickers if pd.notna(df.loc[m, t])]
+                                valid_tickers = [t for t in valid_tickers if pd.notna(df_filtered.loc[m, t])]
                             
                             if valid_tickers:
                                 fig11 = go.Figure()
                                 
                                 colors = ['#2E86AB', '#A23B72', '#F18F01', '#C73E1D']
                                 for i, margin in enumerate(available_margins):
-                                    values = [df.loc[margin, t] * 100 for t in valid_tickers]
+                                    values = [df_filtered.loc[margin, t] * 100 for t in valid_tickers]
                                     fig11.add_trace(go.Bar(
                                         name=margin_names.get(margin, margin),
                                         x=valid_tickers,
@@ -907,8 +989,8 @@ elif page == "Financial Dashboard":
                                 st.caption("💡 Higher margins = More profitable operations")
                         
                         # Chart 12: EBITDA (LIVE)
-                        if 'ebitda' in df.index:
-                            ebitda_data = df.loc['ebitda'].dropna()
+                        if 'ebitda' in df_filtered.index:
+                            ebitda_data = df_filtered.loc['ebitda'].dropna()
                             
                             if len(ebitda_data) > 0:
                                 fig12 = go.Figure(data=[
@@ -934,9 +1016,9 @@ elif page == "Financial Dashboard":
                         st.subheader("📊 Growth & Revenue Metrics (LIVE)")
                         
                         # Chart 13: Revenue Growth vs Earnings Growth (LIVE)
-                        if 'revenueGrowth' in df.index and 'earningsGrowth' in df.index:
-                            rev_growth = df.loc['revenueGrowth'].dropna()
-                            earn_growth = df.loc['earningsGrowth'].dropna()
+                        if 'revenueGrowth' in df_filtered.index and 'earningsGrowth' in df_filtered.index:
+                            rev_growth = df_filtered.loc['revenueGrowth'].dropna()
+                            earn_growth = df_filtered.loc['earningsGrowth'].dropna()
                             common_tickers = list(set(rev_growth.index) & set(earn_growth.index))
                             
                             if common_tickers:
@@ -973,8 +1055,8 @@ elif page == "Financial Dashboard":
                                 st.caption("💡 Positive growth (above 0%) is favorable")
                         
                         # Chart 14: Total Revenue (LIVE)
-                        if 'totalRevenue' in df.index:
-                            revenue_data = df.loc['totalRevenue'].dropna()
+                        if 'totalRevenue' in df_filtered.index:
+                            revenue_data = df_filtered.loc['totalRevenue'].dropna()
                             
                             if len(revenue_data) > 0:
                                 # Sort by revenue for better visualization
@@ -999,8 +1081,8 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig14, use_container_width=True)
                         
                         # Chart 15: Operating Cash Flow (LIVE)
-                        if 'operatingCashflow' in df.index:
-                            ocf_data = df.loc['operatingCashflow'].dropna()
+                        if 'operatingCashflow' in df_filtered.index:
+                            ocf_data = df_filtered.loc['operatingCashflow'].dropna()
                             
                             if len(ocf_data) > 0:
                                 fig15 = go.Figure(data=[
@@ -1022,8 +1104,8 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig15, use_container_width=True)
                         
                         # Chart 16: Gross Profits (LIVE)
-                        if 'grossProfits' in df.index:
-                            gp_data = df.loc['grossProfits'].dropna()
+                        if 'grossProfits' in df_filtered.index:
+                            gp_data = df_filtered.loc['grossProfits'].dropna()
                             
                             if len(gp_data) > 0:
                                 fig16 = go.Figure(data=[
@@ -1045,8 +1127,8 @@ elif page == "Financial Dashboard":
                                 st.plotly_chart(fig16, use_container_width=True)
                         
                         # Chart 17: Revenue Per Share (LIVE)
-                        if 'revenuePerShare' in df.index:
-                            rps_data = df.loc['revenuePerShare'].dropna()
+                        if 'revenuePerShare' in df_filtered.index:
+                            rps_data = df_filtered.loc['revenuePerShare'].dropna()
                             
                             if len(rps_data) > 0:
                                 fig17 = go.Figure(data=[
@@ -1072,8 +1154,8 @@ elif page == "Financial Dashboard":
                         st.subheader("🎯 Analyst Ratings (LIVE)")
                         
                         # Chart 18: Recommendation Mean (LIVE)
-                        if 'recommendationMean' in df.index:
-                            rec_data = df.loc['recommendationMean'].dropna()
+                        if 'recommendationMean' in df_filtered.index:
+                            rec_data = df_filtered.loc['recommendationMean'].dropna()
                             
                             if len(rec_data) > 0:
                                 colors = []
@@ -1116,8 +1198,8 @@ elif page == "Financial Dashboard":
                         
 
                         # Chart 19: Number of Analysts (LIVE)
-                        if 'numberOfAnalystOpinions' in df.index:
-                            analyst_count = df.loc['numberOfAnalystOpinions'].dropna()
+                        if 'numberOfAnalystOpinions' in df_filtered.index:
+                            analyst_count = df_filtered.loc['numberOfAnalystOpinions'].dropna()
                             
                             if len(analyst_count) > 0:
                                 fig19 = go.Figure(data=[
@@ -1152,8 +1234,6 @@ elif page == "Financial Dashboard":
 
 elif page == "K-Means Clustering Analysis":
     st.title("📊 K Means Clustering")
-
-
 
 # Footer
 st.sidebar.markdown("---")
