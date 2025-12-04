@@ -1,4 +1,4 @@
-﻿questions,answers,labels
+questions,answers,labels
 How does Peter Lynch emphasize diversification to manage risk,Peter Lynch stresses that spreading investments across various company categories like slow growers fast growers and cyclicals helps minimize the impact of any single stocks poor performance and protects the overall portfolio.,Risk Management
 What role does thorough research play in Peter Lynchs risk management,Peter Lynch believes that deep fundamental analysis of a companys business model and competitive advantages significantly reduces the risk of investing in unsuitable stocks.,Risk Management
 Why does Peter Lynch advocate for investing in familiar companies,By focusing on businesses he understands well Peter Lynch lowers the uncertainty and risk associated with unknown industries or overhyped sectors.,Risk Management
@@ -634,3 +634,33 @@ What does Lynch's approach to position building reveal about patience?,In early 
 How did Lynch maintain conviction through Fannie Mae's multiple personality changes?,From 1977 to 1992 he tracked Fannie Mae through its transformation from interest-rate cyclical to mortgage packager. You have to follow those changes and act accordingly. Continuous learning and adaptation maintained conviction through evolution.,Psychology
 What psychological protection did Lynch build through the Saint Agnes students?,Seeing seventh-graders beat 99 percent of professionals reinforced his conviction that simple disciplined approaches work. This validated his own methodology and protected against the siren call of complex sophisticated strategies.,Psychology
 How does Lynch's gambling metaphor shape his psychological approach?,He compares investing to stud poker where you see most cards and calculate odds. This framework removes luck-based thinking and replaces it with probability-based decisions reducing emotional swings.,Psychology
+maxAge,Data freshness in seconds from last update,"<300 sec (Fresh), 300-3600 (Recent), >3600 (Stale)"
+currentPrice,Current market trading price of the stock,Compare to target prices and historical trends
+targetHighPrice,Highest analyst price target for the stock,"Above current = Optimistic, Below current = Pessimistic"
+targetLowPrice,Lowest analyst price target for the stock,"Above current = Bullish consensus, Below current = Bearish case"
+targetMeanPrice,Average of all analyst price targets,">20% above current (Strong upside), 5-20% (Moderate upside), <5% (Limited upside)"
+targetMedianPrice,Median of all analyst price targets,">15% above current (Strong upside), 5-15% (Moderate upside), <5% (Limited upside)"
+recommendationMean,Analyst recommendation score (1=Strong Buy to 5=Sell),"1.0-1.5 (Strong Buy), 1.5-2.5 (Buy), 2.5-3.5 (Hold), 3.5-5.0 (Sell)"
+recommendationKey,Text version of analyst recommendation,"Strong Buy/Buy (Bullish), Hold (Neutral), Underperform/Sell (Bearish)"
+numberOfAnalystOpinions,Number of analysts covering the stock,">50 (High coverage), 20-50 (Good coverage), 5-20 (Moderate), <5 (Low coverage)"
+totalCash,Total cash and cash equivalents available,">$50B (Giants), $10-50B (Leaders), $1-10B (Solid), <$1B (Small)"
+totalCashPerShare,Cash per outstanding share,">$50 (High liquidity), $20-50 (Good), $5-20 (Moderate), <$5 (Low)"
+ebitda,Earnings before interest/taxes/depreciation/amortization,">$50B (Giants), $10-50B (Strong), $1-10B (Positive), <$0 (Negative - concerning)"
+totalDebt,Total short-term and long-term debt,"<$10B (Low debt), $10-50B (Moderate), $50-100B (High), >$100B (Very high)"
+quickRatio,Ability to pay short-term debts without selling inventory,">2.0 (Excellent), 1.5-2.0 (Very good), 1.0-1.5 (Good), <1.0 (Poor - liquidity risk)"
+currentRatio,Ability to pay short-term obligations with current assets,">3.0 (Excellent), 2.0-3.0 (Very good), 1.0-2.0 (Good), <1.0 (Poor - liquidity risk)"
+totalRevenue,Total income from sales before expenses,">$100B (Giants), $50-100B (Large), $10-50B (Mid-size), <$10B (Small)"
+revenuePerShare,Total revenue divided by outstanding shares,">$100 (High), $50-100 (Good), $20-50 (Moderate), <$20 (Low)"
+debtToEquity,Total debt relative to shareholder equity,"<0.5 (Very safe), 0.5-1.0 (Safe), 1.0-2.0 (Moderate leverage), >2.0 (High risk)"
+returnOnAssets,Profit generated per dollar of assets (Net Income/Total Assets),">15% (Exceptional), 10-15% (Excellent), 5-10% (Good), <5% (Poor efficiency)"
+returnOnEquity,Profit generated per dollar of equity (Net Income/Shareholder Equity),">25% (Exceptional), 15-25% (Excellent), 10-15% (Good), <10% (Poor)"
+grossProfits,Revenue minus cost of goods sold,">$50B (Giants), $20-50B (Large), $5-20B (Solid), <$5B (Small)"
+freeCashflow,Cash available after capital expenditures (OCF - CapEx),">$20B (Exceptional), $5-20B (Strong), $1-5B (Positive), <$0 (Negative - concerning)"
+operatingCashflow,Cash generated from normal business operations,">$50B (Leaders), $20-50B (Strong), $5-20B (Solid), <$0 (Negative - red flag)"
+earningsGrowth,Year-over-year change in earnings,">30% (Explosive), 15-30% (Exceptional), 5-15% (Good), <5% or negative (Slow/Declining)"
+revenueGrowth,Year-over-year change in total revenue,">20% (Exceptional), 10-20% (Strong), 5-10% (Good), <5% (Slow growth)"
+grossMargins,Gross profit as percentage of revenue,">60% (Exceptional), 40-60% (Excellent), 20-40% (Good), <20% (Low margins)"
+ebitdaMargins,EBITDA as percentage of revenue,">30% (Exceptional), 20-30% (Excellent), 10-20% (Good), <10% (Low profitability)"
+operatingMargins,Operating income as percentage of revenue,">25% (Exceptional), 15-25% (Excellent), 8-15% (Good), <8% (Low efficiency)"
+profitMargins,Net income as percentage of revenue,">20% (Exceptional), 10-20% (Excellent), 5-10% (Good), <5% (Thin margins)"
+financialCurrency,Currency used for financial reporting,"USD/EUR/JPY (Major currencies), Others (Convert for comparison)"

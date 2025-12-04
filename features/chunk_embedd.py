@@ -200,74 +200,193 @@ def load_flan_model(model_name):
     return _flan_models[model_name]
 
 
+# def generate_answer_flan(user_query, retrieved_chunks, model_name="google/flan-t5-base"):
+#     """Generate detailed answer using Google FLAN-T5 model"""
+#     if retrieved_chunks and isinstance(retrieved_chunks[0], list):
+#         retrieved_chunks = retrieved_chunks[0]
+#     if not retrieved_chunks:
+#         return "I don't have enough information to answer that question."
+    
+#     # Truncate context to fit model limits
+#     full_context = "\n".join([chunk for chunk in retrieved_chunks])
+#     max_context_chars = 1200  # ~300 tokens for context
+#     if len(full_context) > max_context_chars:
+#         full_context = full_context[:max_context_chars] + "..."
+    
+#     # IMPROVED PROMPT: Explicitly ask for detailed explanation
+#     prompt = f"""Context: {full_context}
+
+# Question: {user_query}
+
+# Provide a detailed explanation for the question based on the context above.
+
+# Detailed Answer:"""
+    
+#     try:
+#         tokenizer, model = load_flan_model(model_name)
+        
+#         inputs = tokenizer(
+#             prompt, 
+#             return_tensors="pt", 
+#             max_length=512,
+#             truncation=True,
+#             padding=True
+#         )
+        
+#         input_length = inputs.input_ids.shape[1]
+#         print(f"📝 Input tokens: {input_length}/512")
+        
+#         # IMPROVED GENERATION PARAMETERS for longer, more detailed output
+#         with torch.no_grad():
+#             outputs = model.generate(
+#                 inputs.input_ids,
+#                 max_new_tokens=300,          # Increased from 200
+#                 min_length=50,               # Force minimum length
+#                 num_beams=5,                 # More beams = better quality
+#                 early_stopping=False,        # Don't stop too early!
+#                 temperature=0.8,             # Slightly higher for creativity
+#                 do_sample=True,
+#                 top_p=0.92,                  # Slightly higher
+#                 top_k=50,                    # Add top-k sampling
+#                 repetition_penalty=1.3,      # Stronger penalty
+#                 length_penalty=1.5,          # IMPORTANT: Encourage longer outputs
+#                 no_repeat_ngram_size=3,
+#             )
+        
+#         answer = tokenizer.decode(outputs[0], skip_special_tokens=True)
+        
+#         # Post-process
+#         answer = answer.strip()
+        
+#         # If answer is too short, flag it
+#         if len(answer.split()) < 20:
+#             print(f"⚠️ Warning: Short answer generated ({len(answer.split())} words)")
+        
+#         return answer if answer else "I couldn't generate a proper answer."
+        
+#     except Exception as e:
+#         print(f"Error using FLAN model: {str(e)}")
+#         return f"Error generating answer with FLAN: {str(e)}"
+
+
 def generate_answer_flan(user_query, retrieved_chunks, model_name="google/flan-t5-base"):
-    """Generate answer using Google FLAN-T5 model with optimized context handling"""
+    """Generate answer using improved prompt engineering"""
     if retrieved_chunks and isinstance(retrieved_chunks[0], list):
         retrieved_chunks = retrieved_chunks[0]
     if not retrieved_chunks:
         return "I don't have enough information to answer that question."
     
-    retrieved_chunks = retrieved_chunks[:2]
+    full_context = "\n".join([chunk for chunk in retrieved_chunks])
+    if len(full_context) > 1200:
+        full_context = full_context[:1200] + "..."
+    
+    # BETTER PROMPT TEMPLATES based on question type
+    
+    # Detect question type
+#     user_query_lower = user_query.lower()
+    
+#     if any(word in user_query_lower for word in ['what is', 'define', 'explain']):
+#         # Definitional question
+#         prompt = f"""Context: {full_context}
 
-    # Join context
-    full_context = "\n".join([chunk.split('|')[1] for chunk in retrieved_chunks])
+# Question: {user_query}
 
-    max_context_chars = 1200  # ~300 tokens for context
-    if len(full_context) > max_context_chars:
-        full_context = full_context[:max_context_chars] + "..."
-        print(f"Context truncated to fit model limits")
+# Write a detailed explanation that covers:
+# - Definition and meaning
+# - Why it's important
+# - How it applies in practice
 
+# Answer (3-4 sentences):"""
+    
+#     elif any(word in user_query_lower for word in ['how', 'how to', 'how do']):
+#         # How-to question
+#         prompt = f"""Context: {full_context}
+
+# Question: {user_query}
+
+# Provide step-by-step guidance including:
+# - The main approach
+# - Key considerations
+# - Practical tips
+
+# Detailed Answer:"""
+    
+#     elif any(word in user_query_lower for word in ['why', 'reason']):
+#         # Why question
+#         prompt = f"""Context: {full_context}
+
+# Question: {user_query}
+
+# Explain the reasoning thoroughly:
+# - The main reason
+# - Supporting factors
+# - Investment implications
+
+# Complete Explanation:"""
+    
+#     else:
+#         # General question
     prompt = f"""Context: {full_context}
-Based on context above, provide a clear answer to question below:
-Question: {user_query}"""
 
-    # if len(prompt) > 2000:
-    #     return "please provide a shorter question"
+Question: {user_query}
+
+As Peter Lynch, provide a thorough answer covering the key principles and practical implications. Write at least 3-4 sentences.
+
+Comprehensive Answer:"""
     
     try:
-        # Load model (from local if available)
         tokenizer, model = load_flan_model(model_name)
         
-        # Tokenize input with attention to length
-        inputs = tokenizer(
-            prompt, 
-            return_tensors="pt", 
-            max_length=512,  # FLAN-T5's hard limit
-            truncation=True,
-            padding=True
-        )
+        inputs = tokenizer(prompt, return_tensors="pt", max_length=512, truncation=True)
         
-        # Check if we're hitting the limit
-        input_length = inputs.input_ids.shape[1]
-        if input_length >= 510:
-            print(f"⚠️ Warning: Input very close to 512 token limit ({input_length} tokens)")
-        
-        # Generate response with better parameters
         with torch.no_grad():
             outputs = model.generate(
                 inputs.input_ids,
-                max_new_tokens=200,  # Generate up to 200 NEW tokens (not total)
-                num_beams=4,         # Beam search for better quality
-                early_stopping=True,
-                temperature=0.7,     # Some randomness
+                max_new_tokens=250,
+                min_length=60,              # Force minimum length
+                num_beams=5,
+                temperature=0.85,
                 do_sample=True,
-                top_p=0.9,
-                repetition_penalty=1.2,  # Reduce repetition
-                no_repeat_ngram_size=3   # Avoid repeating 3-grams
+                top_p=0.92,
+                top_k=50,
+                repetition_penalty=1.3,
+                length_penalty=1.5,         # Encourage longer outputs
+                no_repeat_ngram_size=3,
+                early_stopping=False        # Don't stop early!
             )
         
-        answer = tokenizer.decode(outputs[0], skip_special_tokens=True)
+        answer = tokenizer.decode(outputs[0], skip_special_tokens=True).strip()
         
-        # Post-process: Remove any repeated context
-        if answer.startswith("Context:") or answer.startswith("Question:"):
-            # Model sometimes echoes the prompt
-            answer = answer.split("Answer:")[-1].strip()
+        # Quality check
+        word_count = len(answer.split())
+        print(f"📊 Generated {word_count} words")
         
-        return answer if answer else "I couldn't generate a proper answer. Please try rephrasing your question."
+        if word_count < 15:
+            # Answer is too short, try to expand
+            print("⚠️ Answer too short, attempting expansion...")
+            expansion_prompt = f"{answer}. Explain this further with more details:"
+            
+            exp_inputs = tokenizer(expansion_prompt, return_tensors="pt", max_length=256, truncation=True)
+            with torch.no_grad():
+                exp_outputs = model.generate(
+                    exp_inputs.input_ids,
+                    max_new_tokens=150,
+                    min_length=40,
+                    temperature=0.85,
+                    length_penalty=1.6
+                )
+            expansion = tokenizer.decode(exp_outputs[0], skip_special_tokens=True).strip()
+            
+            if expansion and expansion != answer:
+                answer = f"{answer} {expansion}"
+        
+        return answer if answer else "I couldn't generate a proper answer."
         
     except Exception as e:
         print(f"Error using FLAN model: {str(e)}")
         return f"Error generating answer with FLAN: {str(e)}"
+    
+
 
 def generate_answer(user_query, retrieved_chunks, model_type="openai", model_name="gpt-4o-mini"):
     if model_type == "flan":
