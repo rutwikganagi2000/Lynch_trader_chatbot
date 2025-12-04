@@ -1150,8 +1150,141 @@ elif page == "Financial Dashboard":
                 st.exception(e)
 
 
+# ==================== PAGE 3: K-Means Clustering ====================
 elif page == "K-Means Clustering Analysis":
-    st.title("📊 K Means Clustering")
+    st.title("🎯 K-Means Clustering Analysis")
+    st.markdown("""
+    **Peter Lynch Investment Strategy: Value-Quality Clustering**
+    
+    Identifies:
+    - **Long Stocks**: Best value + quality
+    - **Short Stocks**: Worst value + quality
+    """)
+    
+    if not st.session_state.stock_list:
+        st.warning("⚠️ No stocks selected.")
+    elif len(st.session_state.stock_list) < 4:
+        st.warning("⚠️ Need at least 4 stocks.")
+    elif len(st.session_state.stock_list) > 30:
+        st.error(f"⚠️ You have {len(st.session_state.stock_list)} stocks. K-Means limited to 30 stocks for performance. Please remove {len(st.session_state.stock_list) - 30} stocks.")
+    else:
+        st.info(f"📊 Ready to analyze {len(st.session_state.stock_list)} stocks")
+        
+        if st.button("🔄 Run K-Means Clustering", type="primary", use_container_width=True):
+            with st.spinner(f"🎯 Analyzing {len(st.session_state.stock_list)} stocks... (may take 30-60 seconds)"):
+                try:
+                    response = requests.post(
+                        f"{API_URL}/kmeans_analysis",
+                        json={"tickers": st.session_state.stock_list},
+                        timeout=120  # Increased timeout
+                    )
+                    
+                    if response.status_code == 200:
+                        data = response.json()
+                        
+                        st.success("✅ Analysis Complete!")
+                        st.markdown("---")
+                        
+                        # Recommendations
+                        st.header("📋 Stock Recommendations")
+                        
+                        col1, col2 = st.columns(2)
+                        
+                        with col1:
+                            st.subheader("🟢 Long Recommendations")
+                            st.markdown("**Buy (Best cluster)**")
+                            if data['long_stocks']:
+                                for stock in data['long_stocks']:
+                                    st.success(f"✓ **{stock}** - LONG")
+                                st.caption(f"Total: {len(data['long_stocks'])} stocks")
+                            else:
+                                st.info("No recommendations")
+                        
+                        with col2:
+                            st.subheader("🔴 Short Recommendations")
+                            st.markdown("**Avoid/Sell (Worst cluster)**")
+                            if data['short_stocks']:
+                                for stock in data['short_stocks']:
+                                    st.error(f"✗ **{stock}** - SHORT")
+                                st.caption(f"Total: {len(data['short_stocks'])} stocks")
+                            else:
+                                st.info("No recommendations")
+                        
+                        st.markdown("---")
+                        
+                        # Scatter plot
+                        st.header("📊 Value-Quality Scatter Plot")
+                        
+                        scatter_df = pd.DataFrame(data['scatter_data'])
+                        
+                        fig = px.scatter(
+                            scatter_df,
+                            x='value',
+                            y='quality',
+                            color='cluster',
+                            text='ticker',
+                            title='Stock Clustering',
+                            color_continuous_scale='viridis',
+                            height=600
+                        )
+                        
+                        fig.update_traces(
+                            textposition='top center',
+                            marker=dict(size=15, line=dict(width=2, color='white'))
+                        )
+                        
+                        st.plotly_chart(fig, use_container_width=True)
+                        
+                        st.caption("📖 Top-right: Best (LONG) | Bottom-left: Worst (SHORT)")
+                        
+                        st.markdown("---")
+                        
+                        # Cluster details
+                        st.header("📋 Cluster Details")
+                        
+                        for cluster_info in data['clusters']:
+                            is_long = set(cluster_info['stocks']) == set(data['long_stocks'])
+                            is_short = set(cluster_info['stocks']) == set(data['short_stocks'])
+                            
+                            if is_long:
+                                title = f"🟢 Cluster {cluster_info['cluster_id']}: {', '.join(cluster_info['stocks'])} - **LONG**"
+                            elif is_short:
+                                title = f"🔴 Cluster {cluster_info['cluster_id']}: {', '.join(cluster_info['stocks'])} - **SHORT**"
+                            else:
+                                title = f"🟡 Cluster {cluster_info['cluster_id']}: {', '.join(cluster_info['stocks'])}"
+                            
+                            with st.expander(title, expanded=is_long or is_short):
+                                col1, col2, col3 = st.columns(3)
+                                col1.metric("Stocks", cluster_info['stock_count'])
+                                col2.metric("Value", f"{cluster_info['mean_value']:.3f}")
+                                col3.metric("Quality", f"{cluster_info['mean_quality']:.3f}")
+                                
+                                if is_long:
+                                    st.success("✅ Best cluster - Consider LONG positions")
+                                elif is_short:
+                                    st.error("❌ Weakest cluster - Consider avoiding")
+                        
+                        st.markdown("---")
+                        st.header("🔧 Analysis Details")
+                        st.markdown(f"- **Stocks**: {len(st.session_state.stock_list)}")
+                        st.markdown(f"- **Clusters**: {data['n_clusters']}")
+                        st.markdown(f"- **Features**: {len(data['features_used'])}")
+                        
+                    else:
+                        st.error(f"Error {response.status_code}: {response.text}")
+                        st.markdown("**Troubleshooting:**")
+                        st.markdown("- Try with fewer stocks (10-20)")
+                        st.markdown("- Check your internet connection")
+                        st.markdown("- Wait a moment and try again")
+                        
+                except requests.exceptions.Timeout:
+                    st.error("⏱️ Request timed out. Try these solutions:")
+                    st.markdown("1. **Reduce the number of stocks** - Try with 10-20 stocks first")
+                    st.markdown("2. **Use 'Tech Giants' preset** - Only 8 stocks, loads quickly")
+                    st.markdown("3. **Try again** - Yahoo Finance API may be temporarily slow")
+                except Exception as e:
+                    st.error(f"Failed: {str(e)}")
+                    st.exception(e)
 
 
 
