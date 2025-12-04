@@ -358,6 +358,7 @@ def kmeans_clustering_analysis(request: StockListRequest):
             "features_used": list(X_df.columns)[:10]
         }
         
+        
     except HTTPException:
         raise
     except Exception as e:

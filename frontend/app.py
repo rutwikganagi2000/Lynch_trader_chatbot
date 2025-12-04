@@ -305,7 +305,7 @@ elif page == "Financial Dashboard":
     # Prominent LIVE DATA indicator
     col1, col2, col3 = st.columns([2, 1, 1])
     with col1:
-        st.markdown("### 🔴 LIVE DATA from Yahoo Finance API")
+        st.markdown("### 🔴 LIVE DATA Yahoo Finance API")
     with col2:
         st.caption(f"Last Updated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     with col3:
